@@ -2849,7 +2849,13 @@ function buildAgentRoster_(slaRows){
   (slaRows||[]).forEach(function(row){
     var a=String((row&&row[0])||'').trim();
     var b=String((row&&row[1])||'').trim();
-    if(/^PSD-?\d/i.test(a)) ids[a.toUpperCase()]=true;
+    // FIX: was /^PSD-?\d/i, which only matched IDs literally starting with
+    // "PSD" (e.g. "PSD-09") and silently dropped every other ID convention
+    // (e.g. PKR's "OCPKR-09") from the roster — those agents could then only
+    // ever be classified via exact name matching. Any "letters + optional
+    // dash + digits" code (the general PSD-ID shape used across all regions)
+    // is now accepted, regardless of the letter prefix.
+    if(/^[A-Z]{2,8}-?\d{1,5}$/i.test(a)) ids[a.toUpperCase()]=true;
     var bl=b.toLowerCase();
     if(b&&bl!=='cs name'&&bl!=='total'&&bl!=='hey vip') names[b.toUpperCase()]=true;
   });
@@ -2868,7 +2874,17 @@ function classifyQaTeam_(entry){
   if(psd&&outsourceRoster.ids[psd])return'outsource';
   if(name&&internalRoster.names[name])return'internal';
   if(name&&outsourceRoster.names[name])return'outsource';
-  return'unknown'; // not found on either roster — falls back to Outsource in aggregateQAFromLog, but is worth checking the PSD-ID/name spelling matches the SLA tabs
+  // FIX: previously returned 'unknown' (→ "Unclassified Team" in reports) the
+  // moment the SLA Metrics roster lookup failed — even for agents who are
+  // unambiguously Internal/Outsource in the CS Detail sheet (AGENT_PROFILE_DATA),
+  // just because that agent has no/mismatched row in the SLA Metrics tabs
+  // (e.g. no chat volume yet, or a PSD-ID/name spelling difference between
+  // sheets). CS Detail's Internal/Outsource split is POSITIONAL (which column
+  // block the row lives in) rather than a string match, so it's the more
+  // reliable source — fall back to it here before giving up.
+  var prof=AGENT_PROFILE_DATA[normPsd_(entry.psd||'')]||AGENT_PROFILE_DATA[name];
+  if(prof&&prof.team) return prof.team==='Outsource'?'outsource':'internal';
+  return'unknown'; // not found on the SLA roster OR in CS Detail — genuinely unclassified, worth checking spelling/ID across all three sheets
 }
 
 function setSt(s,msg){
