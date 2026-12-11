@@ -8,7 +8,7 @@ import { useFilters } from '../state/filters'
 import { useFilteredAnalytics } from '../lib/useAnalytics'
 import { DEF } from '../lib/definitions'
 import { fmtDate, fmtInt, fmtMonthProgress } from '../lib/format'
-import { Card, EmptyState, PageHeader } from '../components/ui/primitives'
+import { Card, EmptyState } from '../components/ui/primitives'
 import { KpiCard } from '../components/ui/KpiCard'
 import { BarList, TrendChart } from '../components/charts/charts'
 import { DataTable } from '../components/ui/DataTable'
@@ -41,7 +41,6 @@ export function QaPage() {
 
   return (
     <>
-      <PageHeader title="QA Mistakes" description="Quality findings logged in the Mistake report, by type and by agent." />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <KpiCard icon={<ShieldAlert size={14} />} label="QA mistakes" value={fmtInt(m.length)} hint={DEF.qa} delta={{ value: pctChange(m.length, p.mistakes.length), unit: 'pct', lowerIsBetter: true }} />
@@ -50,15 +49,15 @@ export function QaPage() {
       </div>
 
       <div className="mt-4 grid gap-4 xl:grid-cols-3">
-        <Card title="By mistake type" subtitle="Selected period">
+        <Card title="By mistake type">
           {m.length ? <BarList items={MISTAKE_TYPES.map((t) => ({ label: t, value: byType.get(t) ?? 0 })).filter((x) => x.value > 0)} format={fmtInt} color="var(--color-s2)" /> : <EmptyState title="No QA findings in this period" />}
         </Card>
-        <Card className="xl:col-span-2" title={`Findings per month · ${range.to.slice(0, 4)}`} subtitle="* month still in progress">
+        <Card className="xl:col-span-2" title={`Findings per month · ${range.to.slice(0, 4)}`} hint="* marks a month still in progress.">
           <TrendChart data={monthly} xKey="label" valueFormat={fmtInt} series={[{ key: 'count', label: 'QA findings', color: 'var(--color-s2)' }]} />
         </Card>
       </div>
 
-      <Card className="mt-4" title="By agent" subtitle="Counts per mistake type, selected period">
+      <Card className="mt-4" title="By agent">
         <DataTable
           dense
           rows={agentRows}

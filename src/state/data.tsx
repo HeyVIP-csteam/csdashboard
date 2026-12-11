@@ -1,9 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Dataset } from '../../shared/types'
 import { buildDemoDataset } from '../data/demo'
-import { usePreferences } from './preferences'
 
-/** How often Auto reading checks the server for newly synced data. */
+/** How often the dashboard checks the server for newly synced data (always on, in the background). */
 export const AUTO_READ_INTERVAL_MS = 5 * 60 * 1000
 
 interface DataState {
@@ -12,7 +11,7 @@ interface DataState {
   /** Latest date that actually has volume data. */
   latestDate: string
   earliestDate: string
-  /** When the dashboard last checked the server for new data (Auto reading or manual). */
+  /** When the dashboard last checked the server for new data. */
   lastChecked: string | null
   checking: boolean
   checkNow: () => Promise<void>
@@ -21,7 +20,6 @@ interface DataState {
 const DataContext = createContext<DataState | null>(null)
 
 export function DataProvider({ children }: { children: ReactNode }) {
-  const { autoReading } = usePreferences()
   // Phase 2–4: demo data. Phase 5 loads the dataset from the analytics API here.
   const base = useMemo(() => {
     const dataset = buildDemoDataset()
@@ -43,11 +41,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
-    if (!autoReading) return
     checkNow()
     const id = setInterval(checkNow, AUTO_READ_INTERVAL_MS)
     return () => clearInterval(id)
-  }, [autoReading, checkNow])
+  }, [checkNow])
 
   return <DataContext.Provider value={{ ...base, lastChecked, checking, checkNow }}>{children}</DataContext.Provider>
 }

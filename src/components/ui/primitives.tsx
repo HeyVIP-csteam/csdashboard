@@ -1,14 +1,20 @@
 import clsx from 'clsx'
 import { Info } from 'lucide-react'
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import { useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
-export function Card({ title, subtitle, action, children, className, bodyClassName }: { title?: ReactNode; subtitle?: ReactNode; action?: ReactNode; children: ReactNode; className?: string; bodyClassName?: string }) {
+export function Card({ title, subtitle, hint, action, children, className, bodyClassName }: { title?: ReactNode; subtitle?: ReactNode; hint?: string; action?: ReactNode; children: ReactNode; className?: string; bodyClassName?: string }) {
   return (
     <section className={clsx('rounded-xl border border-line bg-surface shadow-card', className)}>
       {(title || action) && (
         <header className="flex items-start justify-between gap-4 px-5 pt-4">
           <div className="min-w-0">
-            {title && <h3 className="text-[13px] font-semibold text-ink">{title}</h3>}
+            {title && (
+              <h3 className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
+                {title}
+                {hint && <Hint text={hint} />}
+              </h3>
+            )}
             {subtitle && <p className="mt-0.5 text-xs text-ink-3">{subtitle}</p>}
           </div>
           {action && <div className="shrink-0">{action}</div>}
@@ -19,16 +25,15 @@ export function Card({ title, subtitle, action, children, className, bodyClassNa
   )
 }
 
-export function PageHeader({ title, description, actions }: { title: string; description?: ReactNode; actions?: ReactNode }) {
-  return (
-    <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight text-ink">{title}</h1>
-        {description && <p className="mt-1 max-w-2xl text-sm text-ink-2">{description}</p>}
-      </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-    </div>
-  )
+/**
+ * Page-level actions. Rendered into the toolbar row under the top bar (next to
+ * the data status), so every page keeps its controls in the same place.
+ */
+export function PageHeader({ actions }: { title?: string; description?: ReactNode; actions?: ReactNode }) {
+  const [target, setTarget] = useState<HTMLElement | null>(null)
+  useEffect(() => setTarget(document.getElementById('page-toolbar')), [])
+  if (!actions || !target) return null
+  return createPortal(<div className="flex flex-wrap items-center gap-2">{actions}</div>, target)
 }
 
 type Tone = 'neutral' | 'accent' | 'good' | 'warn' | 'bad'

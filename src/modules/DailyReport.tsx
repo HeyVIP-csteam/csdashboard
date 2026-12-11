@@ -143,10 +143,9 @@ export function DailyReportPage() {
   return (
     <>
       <PageHeader
-        title="Daily Report"
-        description="Conversation volume for one day, compared with the previous day and the same weekday last week."
         actions={
           <div className="flex items-center gap-1">
+            {!hasData && <Badge tone="warn">No data for this day</Badge>}
             <Button variant="ghost" aria-label="Previous day" disabled={date <= earliestDate} onClick={() => setDate(addDays(date, -1))}>
               <ChevronLeft size={16} />
             </Button>
@@ -170,11 +169,6 @@ export function DailyReportPage() {
         }
       />
 
-      <div className="mb-4 flex items-center gap-2 text-sm text-ink-2">
-        <span className="font-medium text-ink">{fmtDate(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
-        {!hasData && <Badge tone="warn">No data recorded for this day</Badge>}
-      </div>
-
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiCard label="Total conversations" value={fmtInt(d.volume.total)} hint={DEF.total} sub={compare(d.volume.total, pd.volume.total, lw.volume.total)} />
         <KpiCard label="Agent-handled" value={fmtInt(d.volume.agent)} hint={DEF.agent} sub={compare(d.volume.agent, pd.volume.agent, lw.volume.agent)} />
@@ -183,7 +177,7 @@ export function DailyReportPage() {
       </div>
 
       <div className="mt-4 grid gap-4 xl:grid-cols-5">
-        <Card className="xl:col-span-3" title="Last 14 days" subtitle={`Daily conversations ending ${fmtDate(date)}`}>
+        <Card className="xl:col-span-3" title="Last 14 days">
           <TrendChart
             data={tr.points}
             xKey="date"
@@ -197,7 +191,7 @@ export function DailyReportPage() {
             ]}
           />
         </Card>
-        <Card className="xl:col-span-2" title="By brand" subtitle={`${fmtDate(date)} vs previous day`}>
+        <Card className="xl:col-span-2" title="By brand">
           <DataTable
             dense
             rows={brandRows}
@@ -222,7 +216,7 @@ export function DailyReportPage() {
         </Card>
       </div>
 
-      <Card className="mt-4" title={`Daily breakdown · ${fmtMonth(month, 'long')}`} subtitle="Every day of the month by brand · click a row to open that day · – means no data recorded">
+      <Card className="mt-4" title={`Daily breakdown · ${fmtMonth(month, 'long')}`} hint="Click a row to open that day. – means no data recorded.">
         <DailyBreakdown month={month} rows={monthRows} selected={date} latestDate={today} onSelect={setDate} />
       </Card>
     </>

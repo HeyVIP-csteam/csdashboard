@@ -1,12 +1,11 @@
 import { useMemo } from 'react'
-import { Info } from 'lucide-react'
 import { BRANDS, CHAT_CATEGORIES } from '../../shared/types'
 import { eachDay, monthOf } from '../../shared/dates'
 import { categoriesInMonths, sumNullable } from '../../shared/kpi'
 import { useData } from '../state/data'
 import { useFilters } from '../state/filters'
 import { fmtInt, fmtMonth, fmtMonthProgress, fmtPct } from '../lib/format'
-import { Card, EmptyState, PageHeader } from '../components/ui/primitives'
+import { Card, EmptyState } from '../components/ui/primitives'
 import { KpiCard } from '../components/ui/KpiCard'
 import { BarList, TrendChart } from '../components/charts/charts'
 import { DataTable } from '../components/ui/DataTable'
@@ -50,12 +49,6 @@ export function CategoriesPage() {
 
   return (
     <>
-      <PageHeader title="Chat Categories" description="What customers contact us about, by brand." />
-      <div className="mb-4 flex items-start gap-2 rounded-lg border border-line bg-surface px-4 py-3 text-xs text-ink-2">
-        <Info size={14} className="mt-0.5 shrink-0 text-accent" />
-        Categories are recorded per month, so this page covers every month the selected dates touch: {monthLabel}.
-      </div>
-
       {rows.length === 0 ? (
         <EmptyState title="No category data for these months" />
       ) : (
@@ -63,19 +56,19 @@ export function CategoriesPage() {
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
             <KpiCard label="Categorised chats" value={fmtInt(grand)} />
             <KpiCard label="Top category" value={top?.value ? top.cat : 'N/A'} sub={top?.value && grand ? `${fmtPct(top.value / grand)} of categorised chats` : undefined} />
-            <KpiCard label="Months covered" value={String(months.size)} sub={monthLabel} />
+            <KpiCard label="Months covered" value={String(months.size)} sub={monthLabel} hint="Categories are recorded per month, so every month the selected dates touch is included." />
           </div>
 
           <div className="mt-4 grid gap-4 xl:grid-cols-3">
             <Card title="Share by category">
               <BarList items={totals.map((t, i) => ({ label: t.cat, value: t.value, note: t.value && grand ? fmtPct(t.value / grand) : undefined, color: CAT_COLORS[i] }))} format={fmtInt} />
             </Card>
-            <Card className="xl:col-span-2" title={`Categories per month · ${year}`} subtitle="* month still in progress">
+            <Card className="xl:col-span-2" title={`Categories per month · ${year}`} hint="* marks a month still in progress.">
               <TrendChart data={monthly} xKey="label" valueFormat={fmtInt} series={CHAT_CATEGORIES.map((cat, i) => ({ key: cat, label: cat, color: CAT_COLORS[i] }))} />
             </Card>
           </div>
 
-          <Card className="mt-4" title="Category mix by brand" subtitle="Share of each brand’s categorised chats">
+          <Card className="mt-4" title="Category mix by brand">
             <DataTable
               dense
               rows={brandTable}

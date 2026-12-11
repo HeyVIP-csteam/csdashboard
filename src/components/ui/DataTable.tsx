@@ -100,7 +100,7 @@ export function DataTable<T>({ rows, columns, rowKey, defaultSort, searchable, s
           </tbody>
         </table>
       </div>
-      <p className="mt-2 text-[11px] text-ink-3">{shown.length.toLocaleString()} rows</p>
+      {searchable && <p className="mt-2 text-[11px] text-ink-3">{shown.length.toLocaleString()} rows</p>}
     </div>
   )
 }

@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
 import clsx from 'clsx'
-import { pctChange, ptsChange, summariseAgents, teamSummary, type AgentSummary } from '../../shared/kpi'
+import { pctChange, ptsChange, summariseAgents, type AgentSummary } from '../../shared/kpi'
 import { useData } from '../state/data'
 import { useFilteredAnalytics } from '../lib/useAnalytics'
 import { DEF } from '../lib/definitions'
 import { fmtDate, fmtDateShort, fmtDuration, fmtInt, fmtPct } from '../lib/format'
-import { Card, EmptyState, PageHeader } from '../components/ui/primitives'
+import { Card, EmptyState } from '../components/ui/primitives'
 import { KpiCard } from '../components/ui/KpiCard'
 import { DataTable } from '../components/ui/DataTable'
 import { TrendChart } from '../components/charts/charts'
@@ -48,7 +48,6 @@ export function AgentsPage() {
 
   return (
     <>
-      <PageHeader title="Agent Performance" description={`Internal CX team, reporting weeks ${weeksLabel}. Metrics are weekly and volume-weighted across weeks.`} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <KpiCard label="Agent chats" value={fmtInt(t.chats)} delta={{ value: pctChange(t.chats, pt.chats), unit: 'pct', neutral: true }} />
@@ -58,7 +57,7 @@ export function AgentsPage() {
         <KpiCard label="CSAT (rating rate)" value={fmtPct(t.csatRate, 2)} hint={DEF.csat} delta={{ value: ptsChange(t.csatRate, pt.csatRate), unit: 'pts' }} />
       </div>
 
-      <Card className="mt-4" title="All agents" subtitle="Click an agent’s name to see their weekly trend · ▲/▼ compares with the team average (±5% shown as ≈)">
+      <Card className="mt-4" title={`All agents · ${weeksLabel}`} hint="Internal CX team, reporting weeks inside the selected period, weighted by chats. ▲/▼ compares with the team average (within ±5% shown as ≈). Click a name to see that agent’s trend.">
         <DataTable<AgentSummary>
           rows={agents}
           rowKey={(r) => r.agentId}
@@ -88,7 +87,7 @@ export function AgentsPage() {
         />
       </Card>
 
-      <Card className="mt-4" title={sel ? `${sel.agentName} — last 16 reporting weeks` : 'Agent trend'} subtitle={sel ? `Team average for the selected period: FRT ${fmtDuration(teamSummary(c.weeks).frtSec)}, MRT ${fmtDuration(t.mrtSec)}` : undefined}>
+      <Card className="mt-4" title={sel ? `${sel.agentName} — last 16 reporting weeks` : 'Agent trend'}>
         {sel ? (
           <TrendChart data={trend} xKey="label" valueFormat={fmtDuration} axisFormat={(v) => (v === null ? '' : `${v}s`)} series={[{ key: 'frt', label: 'FRT', color: 'var(--color-s1)' }, { key: 'mrt', label: 'MRT', color: 'var(--color-s3)' }]} />
         ) : (

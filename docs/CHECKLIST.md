@@ -9,14 +9,15 @@
 - [x] Project scaffold: Vite + React + TypeScript + Tailwind + Recharts + Lucide, Hono Worker
 - [x] Layout: navy sidebar, light workspace, responsive drawer on mobile
 - [x] Global date presets/custom range with previous-period comparison; brand filter
-- [x] Freshness badge (demo / live / cached / stale) and demo-data banner
+- [x] Freshness badge (demo / live / cached / stale) in the toolbar row
 - [x] Centralised KPI formulas (`shared/kpi.ts`) with volume weighting and null handling
-- [x] Overview, Daily Report, Peaks & Valleys (daily heatmap), Automation, Agent Performance, QA Mistakes, Chat Categories
+- [x] Overview, Daily Report, Peaks & Valleys, Automation, Agent Performance, QA Mistakes, Chat Categories
 - [x] Data Sources, Management Reports, User Management, Settings (informational until their phases)
 - [x] One data type per page: Daily Report = daily volume + daily breakdown table; agent metrics only on Agent Performance; Overview split into Volume / Agent performance / Quality sections; cross-source metrics removed
 - [x] Monthly/weekly lines use average per day (or rates) so partial periods do not look like drops; in-progress months marked *
 - [x] Professional date range picker on every page (presets, two-month calendar, From/To, day count, Clear/Apply); single-day mode on Daily Report
 - [x] Top bar: date, live clock with timezone choice, Auto reading toggle, light/dark theme, user menu with role preview
+- [x] Cleaner pages: title only in the top bar, no explanatory paragraphs (details in ⓘ hints), page controls in one toolbar row, heatmap and Auto reading toggle removed, Overview KPI cards open their detail page
 - [x] App renamed to HeyVIP CS TEAM REPORT
 - [x] All time-series charts are line charts (rankings stay as bar lists)
 - [x] Roles changed to Owner (full control) and Admin (all except users and system settings)

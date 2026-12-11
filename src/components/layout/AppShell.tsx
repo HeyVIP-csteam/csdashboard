@@ -1,9 +1,7 @@
 import clsx from 'clsx'
-import { BarChart3, FlaskConical, Menu, X } from 'lucide-react'
+import { BarChart3, Menu, X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { REPORTING_TZ_LABEL } from '../../../shared/dates'
-import { useData } from '../../state/data'
 import { useSession } from '../../state/session'
 import { FilterBar } from './FilterBar'
 import { FreshnessBadge } from './FreshnessBadge'
@@ -51,18 +49,6 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           )
         })}
       </nav>
-      <div className="border-t border-white/10 px-5 py-4 text-[11px] text-navy-300/70">All data and reports in {REPORTING_TZ_LABEL}</div>
-    </div>
-  )
-}
-
-function DemoBanner() {
-  return (
-    <div role="status" className="flex items-center gap-2 border-b border-warn/20 bg-warn-soft px-6 py-2 text-xs text-warn">
-      <FlaskConical size={14} className="shrink-0" />
-      <span>
-        <strong className="font-semibold">Demo data.</strong> All numbers and names on this screen are generated for development and are not real INR figures. Real data appears once the Google Sheets are connected (Phase 3).
-      </span>
     </div>
   )
 }
@@ -70,7 +56,6 @@ function DemoBanner() {
 export function AppShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
   const { pathname } = useLocation()
-  const { isDemo } = useData()
   const current = ALL_ITEMS.find((i) => (i.path === '/' ? pathname === '/' : pathname.startsWith(i.path)))
 
   useEffect(() => setOpen(false), [pathname])
@@ -104,13 +89,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div className="mr-auto min-w-0 truncate text-[15px] font-semibold text-ink">{current?.label}</div>
             <TopBarControls />
           </div>
-          {current?.filters && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2 sm:px-6">
-              <FreshnessBadge />
-              <FilterBar brand={current.filters === 'all'} />
+          <div className="flex min-h-[52px] flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2 sm:px-6">
+            <FreshnessBadge />
+            <div className="flex flex-wrap items-center gap-2">
+              <div id="page-toolbar" className="contents" />
+              {current?.filters && <FilterBar brand={current.filters === 'all'} />}
             </div>
-          )}
-          {isDemo && <DemoBanner />}
+          </div>
         </header>
         <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6 lg:py-8">{children}</main>
       </div>

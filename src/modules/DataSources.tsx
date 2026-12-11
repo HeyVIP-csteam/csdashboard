@@ -60,7 +60,6 @@ function SourceForm({ initial, onCancel, onSubmit }: { initial?: DataSource; onC
   return (
     <Modal
       title={initial ? 'Edit data source' : 'Add data source'}
-      description="Paste the Google Sheets link. The sheet itself is not changed."
       onClose={onCancel}
       footer={
         <>
@@ -237,28 +236,28 @@ function SetupCard({ setup, mode }: { setup: SetupInfo | null; mode: ApiMode }) 
   const [copied, setCopied] = useState(false)
   const email = setup?.serviceAccountEmail
   return (
-    <Card title="Connection setup" subtitle="How the dashboard reads your sheets securely">
+    <Card title="Connection setup">
       <ol className="grid gap-4 text-xs text-ink-2 md:grid-cols-3">
         <li className="flex gap-2.5">
           <KeyRound size={16} className="mt-0.5 shrink-0 text-ink-3" />
           <div>
             <strong className="text-ink">1. Service account</strong>
             {mode === 'browser' ? (
-              <p className="mt-0.5">Configured on the server. Not available in this preview.</p>
+              <p className="mt-0.5">Not available in preview.</p>
             ) : setup?.serviceAccountConfigured ? (
               <p className="mt-0.5 text-good">Ready.</p>
             ) : (
-              <p className="mt-0.5">Not set up yet. A Google service account key must be added as the server secret GOOGLE_SA_KEY. It is never stored in code or shown in the browser.</p>
+              <p className="mt-0.5">Not configured (server secret GOOGLE_SA_KEY).</p>
             )}
           </div>
         </li>
         <li className="flex gap-2.5">
           <Share2 size={16} className="mt-0.5 shrink-0 text-ink-3" />
           <div>
-            <strong className="text-ink">2. Share each spreadsheet</strong>
+            <strong className="text-ink">2. Share</strong>
             {email ? (
               <>
-                <p className="mt-0.5">In Google Sheets → Share, add this email as Viewer:</p>
+                <p className="mt-0.5">Share each sheet with this email as Viewer:</p>
                 <div className="mt-1.5 flex items-center gap-1.5">
                   <code className="min-w-0 truncate rounded bg-canvas px-1.5 py-0.5 text-[11px] text-ink">{email}</code>
                   <button
@@ -280,7 +279,7 @@ function SetupCard({ setup, mode }: { setup: SetupInfo | null; mode: ApiMode }) 
                 </div>
               </>
             ) : (
-              <p className="mt-0.5">Once the service account exists, its email appears here. Share each sheet with it as Viewer; “Anyone with the link” can then be turned off.</p>
+              <p className="mt-0.5">The service account email appears here once configured.</p>
             )}
           </div>
         </li>
@@ -288,7 +287,7 @@ function SetupCard({ setup, mode }: { setup: SetupInfo | null; mode: ApiMode }) 
           <Plug size={16} className="mt-0.5 shrink-0 text-ink-3" />
           <div>
             <strong className="text-ink">3. Add & connect</strong>
-            <p className="mt-0.5">Add a source with its link, choose the report type, then Connect. The test reads only the title and tab names and checks the tabs the report needs.</p>
+            <p className="mt-0.5">Add a source, then Connect to verify its tabs.</p>
           </div>
         </li>
       </ol>
@@ -366,8 +365,6 @@ export function DataSourcesPage() {
   return (
     <>
       <PageHeader
-        title="Data Sources"
-        description="Add each Google Sheet by pasting its link. Next year’s sheets are added the same way — no code changes."
         actions={
           <Button variant="primary" onClick={() => setEditing('new')} disabled={!client}>
             <Plus size={14} /> Add data source
@@ -377,7 +374,7 @@ export function DataSourcesPage() {
 
       {mode === 'browser' && (
         <div className="mb-4 rounded-lg border border-warn/25 bg-warn-soft px-4 py-2.5 text-xs text-warn">
-          <strong className="font-semibold">Preview mode.</strong> This design preview has no server: sources you add are kept in this browser only, and Connect cannot reach Google. On the deployed dashboard they are saved on the server and tested for real.
+          <strong className="font-semibold">Preview mode</strong> — sources are saved in this browser only and cannot connect.
         </div>
       )}
 
@@ -390,7 +387,7 @@ export function DataSourcesPage() {
         </div>
       )}
 
-      <Card title="Sources" subtitle="Grouped by year">
+      <Card title="Sources">
         {loadError ? (
           <EmptyState icon={<CircleAlert size={22} />} title="Could not load data sources">
             {loadError}
@@ -404,7 +401,6 @@ export function DataSourcesPage() {
           </div>
         ) : list.length === 0 ? (
           <EmptyState icon={<Database size={22} />} title="No data sources yet">
-            Add the three INR sheets: Weekly & monthly chat report, Skill report and Mistake report.
             <div className="mt-3">
               <Button variant="primary" onClick={() => setEditing('new')}>
                 <Plus size={14} /> Add data source

@@ -4,7 +4,6 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ROLE_LABELS } from '../../../shared/permissions'
 import type { Role } from '../../../shared/types'
-import { AUTO_READ_INTERVAL_MS, useData } from '../../state/data'
 import { CLOCK_ZONES, usePreferences } from '../../state/preferences'
 import { useSession } from '../../state/session'
 
@@ -93,27 +92,6 @@ function ClockCard({ now }: { now: Date }) {
   )
 }
 
-function AutoReading() {
-  const { autoReading, setAutoReading } = usePreferences()
-  const { lastChecked, checking } = useData()
-  const minutes = AUTO_READ_INTERVAL_MS / 60000
-  const checked = lastChecked ? new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Taipei' }).format(new Date(lastChecked)) : null
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={autoReading}
-      onClick={() => setAutoReading(!autoReading)}
-      title={autoReading ? `Checking for newly synced data every ${minutes} minutes${checked ? ` · last check ${checked} GMT+8` : ''}` : 'Auto reading is off — data refreshes only when you reload'}
-      className={clsx(shell, 'gap-2 px-3 text-xs font-medium transition-colors', autoReading ? 'border-good/30 bg-good-soft text-good' : 'text-ink-2 hover:bg-canvas')}
-    >
-      <span className={clsx('h-2 w-2 rounded-full', autoReading ? 'bg-good' : 'bg-ink-3', autoReading && checking && 'animate-pulse')} />
-      <span className="hidden sm:inline">Auto reading</span>
-      <span className={clsx('rounded-md px-1.5 py-0.5 text-[10px] font-bold', autoReading ? 'bg-good text-white' : 'bg-line-strong text-ink-2')}>{autoReading ? 'ON' : 'OFF'}</span>
-    </button>
-  )
-}
-
 function ThemeToggle() {
   const { theme, setTheme } = usePreferences()
   const dark = theme === 'dark'
@@ -185,7 +163,6 @@ export function TopBarControls() {
     <div className="flex items-center gap-2">
       <DateCard now={now} zone={clockZone} />
       <ClockCard now={now} />
-      <AutoReading />
       <ThemeToggle />
       <UserMenu />
     </div>

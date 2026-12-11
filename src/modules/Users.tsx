@@ -1,7 +1,7 @@
 import { Check, Minus } from 'lucide-react'
 import { PERMISSIONS, ROLE_LABELS, ROLE_PERMISSIONS, type Permission } from '../../shared/permissions'
 import type { Role } from '../../shared/types'
-import { Badge, Card, PageHeader } from '../components/ui/primitives'
+import { Badge, Card } from '../components/ui/primitives'
 
 const ROLES: Role[] = ['owner', 'admin']
 const ROLE_SUMMARY: Record<Role, string> = {
@@ -12,10 +12,8 @@ const ROLE_SUMMARY: Record<Role, string> = {
 export function UsersPage() {
   return (
     <>
-      <PageHeader title="User Management" description="Who can sign in and what each role can do. Only Owners can manage users." />
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Badge tone="accent">Coming in Phase 7</Badge>
-        <span className="text-xs text-ink-3">Email + password sign-in. Permissions are enforced by the server, not just hidden in the UI.</span>
+      <div className="mb-4">
+        <Badge tone="accent">Sign-in available in Phase 7</Badge>
       </div>
 
       <div className="mb-4 grid gap-3 sm:grid-cols-2">

@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { Info, TrendingDown, TrendingUp } from 'lucide-react'
+import { TrendingDown, TrendingUp } from 'lucide-react'
 import { WEEKDAYS, weekStartOf, weekdayIndex } from '../../shared/dates'
 import { BRANDS, type Brand } from '../../shared/types'
 import { byDate, weekdayProfile, type DayPoint } from '../../shared/kpi'
@@ -7,9 +7,8 @@ import { eachDay } from '../../shared/dates'
 import { useFilters } from '../state/filters'
 import { useFilteredAnalytics } from '../lib/useAnalytics'
 import { fmtDate, fmtDateShort, fmtInt, fmtPct } from '../lib/format'
-import { Card, PageHeader } from '../components/ui/primitives'
+import { Card } from '../components/ui/primitives'
 import { KpiCard } from '../components/ui/KpiCard'
-import { CalendarHeatmap } from '../components/charts/CalendarHeatmap'
 import { BRAND_COLORS, SERIES, TrendChart } from '../components/charts/charts'
 import { DataTable } from '../components/ui/DataTable'
 
@@ -74,12 +73,6 @@ export function PeaksPage() {
 
   return (
     <>
-      <PageHeader title="Chat Peaks & Valleys" description="When demand is high and low, by day, weekday, week and month." />
-
-      <div className="mb-4 flex items-start gap-2 rounded-lg border border-line bg-surface px-4 py-3 text-xs text-ink-2">
-        <Info size={14} className="mt-0.5 shrink-0 text-accent" />
-        The source sheets record daily totals only, so peaks are analysed by day and weekday. Hour-of-day analysis will appear automatically if hourly data is added to the sheets later.
-      </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiCard icon={<TrendingUp size={14} />} label="Busiest day" value={max ? fmtInt(max.total) : 'N/A'} sub={max ? fmtDate(max.date, { weekday: 'short', day: 'numeric', month: 'short' }) : undefined} />
@@ -88,15 +81,11 @@ export function PeaksPage() {
         <KpiCard label="Weekend vs weekday" value={weekendAvg && weekdayAvg ? `${weekendAvg >= weekdayAvg ? '+' : ''}${fmtPct(weekendAvg / weekdayAvg - 1, 0)}` : 'N/A'} sub={weekendAvg && weekdayAvg ? `${fmtInt(weekendAvg)} vs ${fmtInt(weekdayAvg)} per day` : undefined} />
       </div>
 
-      <Card className="mt-4" title="Daily volume heatmap" subtitle="Rows: weekday · Columns: week · Colour: total conversations">
-        <CalendarHeatmap points={c.points} />
-      </Card>
-
       <div className="mt-4 grid gap-4 xl:grid-cols-3">
-        <Card title="Average by weekday" subtitle="Days with data only">
+        <Card title="Average by weekday" hint="Average conversations per day, counting only days with data.">
           <TrendChart data={profile.map((w) => ({ label: WEEKDAYS[w.weekday], avg: w.avgTotal === null ? null : Math.round(w.avgTotal) }))} xKey="label" valueFormat={fmtInt} series={[{ key: 'avg', label: 'Avg conversations / day', color: SERIES.total }]} />
         </Card>
-        <Card className="xl:col-span-2" title="Weekly volume (average per day)" subtitle="Monday-start weeks · daily average, so partial weeks compare fairly">
+        <Card className="xl:col-span-2" title="Weekly volume · avg per day" hint="Monday-start weeks. Shown as a daily average so partial weeks compare fairly.">
           <TrendChart data={weekly} xKey="label" labelFormat={(l) => { const w = weekly.find((x) => x.label === l); return `Week of ${l} · avg per day${w?.partial ? ` (${w.days} days with data)` : ''}` }} valueFormat={fmtInt} series={[{ key: 'total', label: 'Total', color: SERIES.total }, { key: 'agent', label: 'Agent', color: SERIES.agent }, { key: 'bot', label: 'Bot', color: SERIES.bot }]} />
         </Card>
       </div>
@@ -115,7 +104,7 @@ export function PeaksPage() {
             ]}
           />
         </Card>
-        <Card title="Workforce planning notes" subtitle="Computed from the selected period">
+        <Card title="Workforce planning notes">
           {insights.length ? (
             <ul className="space-y-3 text-[13px] leading-relaxed text-ink-2">
               {insights.map((t) => (

@@ -10,9 +10,11 @@ export function FreshnessBadge() {
   switch (f.status) {
     case 'demo':
       return (
-        <Badge tone="warn" icon={<FlaskConical size={12} />}>
-          Demo data
-        </Badge>
+        <span title="Demo data — numbers and names are not real. Real data appears once the Google Sheets are connected.">
+          <Badge tone="warn" icon={<FlaskConical size={12} />}>
+            Demo data
+          </Badge>
+        </span>
       )
     case 'live':
       return (

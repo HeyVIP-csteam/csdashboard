@@ -1,6 +1,7 @@
 import clsx from 'clsx'
 import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Hint } from './primitives'
 
 export interface Delta {
@@ -41,10 +42,32 @@ export function DeltaChip({ delta, label = 'vs previous period' }: { delta: Delt
   )
 }
 
-export function KpiCard({ label, value, hint, delta, sub, icon }: { label: string; value: string; hint?: string; delta?: Delta; sub?: ReactNode; icon?: ReactNode }) {
+export function KpiCard({ label, value, hint, delta, sub, icon, to }: { label: string; value: string; hint?: string; delta?: Delta; sub?: ReactNode; icon?: ReactNode; to?: string }) {
   const isNA = value === 'N/A'
+  const navigate = useNavigate()
+  // A card with `to` is a link to the page with the detail behind this number.
+  const linkProps = to
+    ? {
+        role: 'link' as const,
+        tabIndex: 0,
+        'aria-label': `${label}: ${value}. Open details`,
+        onClick: () => navigate(to),
+        onKeyDown: (e: React.KeyboardEvent) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            navigate(to)
+          }
+        },
+      }
+    : {}
   return (
-    <div className="flex min-w-0 flex-col rounded-xl border border-line bg-surface p-4 shadow-card">
+    <div
+      {...linkProps}
+      className={clsx(
+        'flex min-w-0 flex-col rounded-xl border border-line bg-surface p-4 shadow-card',
+        to && 'cursor-pointer transition-[border-color,box-shadow,transform] hover:-translate-y-px hover:border-accent/40 hover:shadow-pop focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
+      )}
+    >
       <div className="flex items-center gap-1.5 text-xs font-medium text-ink-2">
         {icon && <span className="text-ink-3">{icon}</span>}
         <span className="truncate">{label}</span>

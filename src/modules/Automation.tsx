@@ -7,7 +7,7 @@ import { useFilters } from '../state/filters'
 import { useFilteredAnalytics } from '../lib/useAnalytics'
 import { DEF } from '../lib/definitions'
 import { fmtDate, fmtDateShort, fmtInt, fmtMonth, fmtPct } from '../lib/format'
-import { Card, PageHeader } from '../components/ui/primitives'
+import { Card } from '../components/ui/primitives'
 import { KpiCard } from '../components/ui/KpiCard'
 import { BarList, BRAND_COLORS, SERIES, TrendChart } from '../components/charts/charts'
 
@@ -25,7 +25,6 @@ export function AutomationPage() {
 
   return (
     <>
-      <PageHeader title="Automation" description="How much of the conversation volume the bot handles without an agent." />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <KpiCard icon={<Bot size={14} />} label="Bot-only conversations" value={fmtInt(c.volume.bot)} hint={DEF.bot} delta={{ value: pctChange(c.volume.bot, p.volume.bot), unit: 'pct', neutral: true }} />
@@ -34,29 +33,17 @@ export function AutomationPage() {
       </div>
 
       <div className="mt-4 grid gap-4 xl:grid-cols-3">
-        <Card className="xl:col-span-2" title="Daily automation rate" subtitle="Bot-only share of conversations, %">
+        <Card className="xl:col-span-2" title="Daily automation rate">
           <TrendChart data={ratePoints} xKey="date" xFormat={fmtDateShort} labelFormat={(d) => fmtDate(d)} valueFormat={(v) => (v === null ? 'N/A' : `${v.toFixed(1)}%`)} axisFormat={(v) => (v === null ? '' : `${v}%`)} series={[{ key: 'rate', label: 'Automation rate', color: SERIES.bot }]} />
         </Card>
-        <Card title="Automation rate by brand" subtitle="Selected period">
+        <Card title="Automation rate by brand">
           <BarList items={brandRows.map((b) => ({ label: b.brand, value: b.automationRate, note: `${fmtInt(b.bot)} bot`, color: BRAND_COLORS[b.brand] }))} format={(v) => fmtPct(v)} />
         </Card>
       </div>
 
       <div className="mt-4 grid gap-4 xl:grid-cols-3">
-        <Card className="xl:col-span-2" title={`Monthly automation rate · ${range.to.slice(0, 4)}`} subtitle="Bot-only share of each month’s conversations, %">
+        <Card className="xl:col-span-3" title={`Monthly automation rate · ${range.to.slice(0, 4)}`}>
           <TrendChart data={monthly} xKey="label" valueFormat={(v) => (v === null ? 'N/A' : `${v.toFixed(1)}%`)} axisFormat={(v) => (v === null ? '' : `${v}%`)} series={[{ key: 'rate', label: 'Automation rate', color: SERIES.bot }]} />
-        </Card>
-        <Card title="Formulas">
-          <dl className="space-y-3 text-xs">
-            <div>
-              <dt className="font-medium text-ink">Automation rate</dt>
-              <dd className="mt-0.5 text-ink-2">Bot-only ÷ (Bot-only + Agent-assigned)</dd>
-            </div>
-            <div className="border-t border-line pt-3">
-              <dt className="font-medium text-ink">Not tracked in the source sheets</dt>
-              <dd className="mt-0.5 text-ink-2">Bot success/failure rate and bot-to-agent handover rate. They will appear here automatically if those columns are added.</dd>
-            </div>
-          </dl>
         </Card>
       </div>
     </>
