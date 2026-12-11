@@ -19,7 +19,7 @@ Cloudflare dashboard → **Workers & Pages → heyvip-csdashboard → Settings �
 | Build command | `npm run build` |
 | Build output directory | `dist` |
 | Root directory | `/` |
-| Environment variable | `NODE_VERSION` = `22` |
+| Node version | from `.node-version` (22) — no setting needed |
 
 Bindings (D1) and plain variables come from `wrangler.jsonc`; the `name` there must match the Pages
 project name.
