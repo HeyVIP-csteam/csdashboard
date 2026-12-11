@@ -16,6 +16,18 @@ All formulas live in `shared/kpi.ts`; the dashboard and the reports use the same
 | % change | (current − previous) ÷ previous | null if previous is 0 or missing |
 | Rate change | (current − previous) × 100, in points | |
 
+## SLA targets and status (SLA Performance)
+
+| SLA | Target |
+|---|---|
+| FRT | ≤ 60 s |
+| MRT | ≤ 2 m |
+| AHT | ≤ 6 m |
+
+- **SLA compliance** = agents meeting the target ÷ agents with a measured value (volume-weighted average over the period).
+- **Status** per agent, month or week: **Good** = all three met, **Normal** = two met, **Average** = one or none.
+- Targets live in `SLA_TARGETS` in `shared/kpi.ts`.
+
 ## One source per metric
 
 Every metric uses a single source. Metrics that would combine sources (for example a QA rate

@@ -34,7 +34,7 @@ export const SOURCE_KINDS: Record<SourceKind, SourceKindDef> = {
     description: 'Weekly Total Chat, FRT, MRT, AHT and CSAT per agent (one tab per month).',
     requiredTabs: MONTH_TABS,
     optionalTabs: [],
-    feeds: 'Overview, Daily Report (week), Agent Performance',
+    feeds: 'Overview, SLA Performance',
   },
   mistake_report: {
     label: 'Mistake report',

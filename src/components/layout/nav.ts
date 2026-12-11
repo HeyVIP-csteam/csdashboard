@@ -20,7 +20,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
       { path: '/daily', label: 'Daily Report', icon: CalendarDays },
       { path: '/peaks', label: 'Chat Peaks & Valleys', icon: Activity, filters: 'all' },
       { path: '/automation', label: 'Automation', icon: Bot, filters: 'all' },
-      { path: '/agents', label: 'Agent Performance', icon: Users, filters: 'date' },
+      { path: '/sla', label: 'SLA Performance', icon: Users, filters: 'date' },
       { path: '/qa', label: 'QA Mistakes', icon: ShieldAlert, filters: 'date' },
     ],
   },

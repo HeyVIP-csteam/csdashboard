@@ -10,7 +10,7 @@ import { OverviewPage } from './modules/Overview'
 import { DailyReportPage } from './modules/DailyReport'
 import { PeaksPage } from './modules/Peaks'
 import { AutomationPage } from './modules/Automation'
-import { AgentsPage } from './modules/Agents'
+import { SlaPage } from './modules/Sla'
 import { QaPage } from './modules/Qa'
 import { ReportsPage } from './modules/Reports'
 import { DataSourcesPage } from './modules/DataSources'
@@ -38,7 +38,8 @@ export function App() {
                 <Route path="/daily" element={<DailyReportPage />} />
                 <Route path="/peaks" element={<PeaksPage />} />
                 <Route path="/automation" element={<AutomationPage />} />
-                <Route path="/agents" element={<AgentsPage />} />
+                <Route path="/sla" element={<SlaPage />} />
+                <Route path="/agents" element={<Navigate to="/sla" replace />} />
                 <Route path="/qa" element={<QaPage />} />
                 <Route path="/reports" element={<ReportsPage />} />
                 <Route path="/sources" element={<RequirePermission permission="manageSources"><DataSourcesPage /></RequirePermission>} />

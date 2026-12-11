@@ -15,7 +15,7 @@ import { BRAND_COLORS, SERIES, TrendChart } from '../components/charts/charts'
 
 /**
  * Daily Report — daily conversation volume only (source: Weekly & monthly chat
- * report). Weekly agent metrics belong on Agent Performance, QA on QA Mistakes.
+ * report). Weekly agent metrics belong on SLA Performance, QA on QA Mistakes.
  */
 
 /** Day-by-day breakdown for one month: agent-assigned and bot-only per brand, like the source sheet. */

@@ -201,6 +201,37 @@ export function summariseAgents(rows: AgentWeekly[]): AgentSummary[] {
   return [...map.values()].map((list) => teamSummary(list, list[0]))
 }
 
+/** SLA targets per agent (seconds). FRT ≤ 60s, MRT ≤ 2m, AHT ≤ 6m. */
+export const SLA_TARGETS = { frtSec: 60, mrtSec: 120, ahtSec: 360 } as const
+export type SlaMetric = keyof typeof SLA_TARGETS
+
+export function meetsSla(metric: SlaMetric, value: number | null): boolean | null {
+  return value === null ? null : value <= SLA_TARGETS[metric]
+}
+
+/**
+ * Agent SLA status from how many of the three SLAs are met:
+ * 3 → good, 2 → normal, 0–1 → average. Null when the agent has no measured values.
+ */
+export type SlaStatus = 'good' | 'normal' | 'average'
+export function slaStatus(a: Pick<AgentSummary, 'frtSec' | 'mrtSec' | 'ahtSec'>): SlaStatus | null {
+  const checks = (['frtSec', 'mrtSec', 'ahtSec'] as const).map((m) => meetsSla(m, a[m])).filter((v): v is boolean => v !== null)
+  if (checks.length === 0) return null
+  const met = checks.filter(Boolean).length
+  return met === 3 ? 'good' : met === 2 ? 'normal' : 'average'
+}
+
+/** Share of agents (with a measured value) meeting each SLA. */
+export function slaCompliance(agents: AgentSummary[]): Record<SlaMetric, { met: number; measured: number; rate: number | null }> {
+  const out = {} as Record<SlaMetric, { met: number; measured: number; rate: number | null }>
+  for (const m of ['frtSec', 'mrtSec', 'ahtSec'] as const) {
+    const measured = agents.filter((a) => a[m] !== null)
+    const met = measured.filter((a) => meetsSla(m, a[m])).length
+    out[m] = { met, measured: measured.length, rate: measured.length ? met / measured.length : null }
+  }
+  return out
+}
+
 export function teamSummary(rows: AgentWeekly[], who?: Pick<AgentWeekly, 'agentId' | 'agentName' | 'team'>): AgentSummary {
   const chats = (r: AgentWeekly) => r.chats
   return {

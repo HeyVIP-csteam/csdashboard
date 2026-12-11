@@ -6,7 +6,7 @@ const REPORTS = [
   { name: 'Weekly Performance', desc: 'Week totals, automation, agent weekly metrics, QA findings.' },
   { name: 'Monthly Performance', desc: 'Month totals and trends, containment, agents, QA, peaks.' },
   { name: 'Overall Overview', desc: 'Year-to-date executive summary across all modules.' },
-  { name: 'Agent Performance', desc: 'Per-agent FRT, MRT, AHT, CSAT and volume vs team average.' },
+  { name: 'SLA Performance', desc: 'Per-agent FRT, MRT, AHT and CSAT against SLA targets.' },
   { name: 'Chat Peaks & Valleys', desc: 'Busiest and quietest days, weekday profile, weekly trend.' },
   { name: 'Automation Performance', desc: 'Bot vs agent volume, automation rate by brand and month.' },
 ]
