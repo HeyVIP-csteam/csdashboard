@@ -1,13 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Dataset } from '../../shared/types'
-import { buildDemoDataset } from '../data/demo'
 
 /** How often the dashboard checks the server for newly synced data (always on, in the background). */
 export const AUTO_READ_INTERVAL_MS = 5 * 60 * 1000
 
 interface DataState {
   dataset: Dataset
-  isDemo: boolean
+  /** True when no data has been synced yet. */
+  isEmpty: boolean
   /** Latest date that actually has volume data. */
   latestDate: string
   earliestDate: string
@@ -20,11 +20,12 @@ interface DataState {
 const DataContext = createContext<DataState | null>(null)
 
 export function DataProvider({ children }: { children: ReactNode }) {
-  // Phase 2–4: demo data. Phase 5 loads the dataset from the analytics API here.
+  // No data until Google Sheets are connected and synced. Phase 5 loads the dataset from the analytics API here.
   const base = useMemo(() => {
-    const dataset = buildDemoDataset()
+    const dataset: Dataset = { daily: [], agentWeekly: [], mistakes: [], freshness: { status: 'none', lastSuccessfulSync: null, lastAttempt: null, lastError: null } }
     const dates = dataset.daily.filter((d) => d.agent !== null || d.bot !== null).map((d) => d.date).sort()
-    return { dataset, isDemo: dataset.freshness.status === 'demo', latestDate: dates[dates.length - 1], earliestDate: dates[0] }
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(new Date())
+    return { dataset, isEmpty: dates.length === 0, latestDate: dates[dates.length - 1] ?? today, earliestDate: dates[0] ?? `${today.slice(0, 4)}-01-01` }
   }, [])
   const [lastChecked, setLastChecked] = useState<string | null>(null)
   const [checking, setChecking] = useState(false)

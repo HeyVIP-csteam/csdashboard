@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, Database, FlaskConical } from 'lucide-react'
+import { CircleAlert, CircleCheck, CircleDashed, Database } from 'lucide-react'
 import { useData } from '../../state/data'
 import { fmtTimestamp } from '../../lib/format'
 import { Badge } from '../ui/primitives'
@@ -8,12 +8,10 @@ export function FreshnessBadge() {
   const { dataset } = useData()
   const f = dataset.freshness
   switch (f.status) {
-    case 'demo':
+    case 'none':
       return (
-        <span title="Demo data — numbers and names are not real. Real data appears once the Google Sheets are connected.">
-          <Badge tone="warn" icon={<FlaskConical size={12} />}>
-            Demo data
-          </Badge>
+        <span title="No data synced yet. Add your Google Sheets in Data Sources.">
+          <Badge icon={<CircleDashed size={12} />}>No data yet</Badge>
         </span>
       )
     case 'live':

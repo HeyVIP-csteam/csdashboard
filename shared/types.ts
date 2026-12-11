@@ -69,9 +69,9 @@ export interface QaMistake {
  *  - live:   read straight from Google Sheets during this request (source preview only)
  *  - cached: served from the database, within the configured sync interval
  *  - stale:  last sync failed or is overdue; showing the last successful sync
- *  - demo:   development demo data — never real
+ *  - none:   no data has been synced yet
  */
-export type FreshnessStatus = 'live' | 'cached' | 'stale' | 'demo'
+export type FreshnessStatus = 'live' | 'cached' | 'stale' | 'none'
 
 export interface Freshness {
   status: FreshnessStatus

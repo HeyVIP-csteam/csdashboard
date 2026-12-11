@@ -56,5 +56,6 @@ npm run dev:worker          # wrangler pages dev dist — app + API + local D1 o
 
 ## Current state of a deploy
 
-Until Phase 5 the dashboards show **demo data**. Until Phase 7 there is no sign-in: anyone with the
-URL can open the demo pages, and all admin actions (data sources) are refused by the API.
+Analytics pages show **No data yet** until the Google Sheets are connected and synced. Until Phase 7
+there is no sign-in: anyone with the URL can open the pages, and all admin actions (data sources)
+are refused by the API.

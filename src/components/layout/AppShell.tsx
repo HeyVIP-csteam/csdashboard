@@ -1,22 +1,24 @@
 import clsx from 'clsx'
-import { BarChart3, Menu, X } from 'lucide-react'
+import { Database, Menu, X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
-import { NavLink, useLocation } from 'react-router-dom'
+import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useSession } from '../../state/session'
 import { FilterBar } from './FilterBar'
 import { FreshnessBadge } from './FreshnessBadge'
 import { TopBarControls } from './TopBar'
 import { ALL_ITEMS, NAV } from './nav'
+import { useData } from '../../state/data'
+
+const ANALYTICS_PATHS = new Set(NAV.find((g) => g.group === 'Analytics')!.items.map((i) => i.path))
 
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { can } = useSession()
   return (
     <div className="flex h-full flex-col bg-navy-900 text-navy-300">
-      <div className="flex items-center gap-2.5 px-5 pb-6 pt-5">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 text-white">
-          <BarChart3 size={17} />
-        </div>
-        <div className="text-[13px] font-semibold leading-tight tracking-wide text-white">HeyVIP CS TEAM REPORT</div>
+      <div className="flex items-center gap-3 px-5 pb-6 pt-5">
+        <img src={`${import.meta.env.BASE_URL}heyvip-logo.webp`} alt="HeyVIP" className="h-9 w-auto" />
+        <span className="h-6 w-px bg-white/15" aria-hidden />
+        <span className="text-[13px] font-semibold tracking-wide text-white">Dashboard</span>
       </div>
       <nav className="flex-1 space-y-6 overflow-y-auto px-3 pb-6" aria-label="Main">
         {NAV.map((g) => {
@@ -53,12 +55,31 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   )
 }
 
+/** Shown on analytics pages until Google Sheets data has been synced. */
+function NoDataState() {
+  const { can } = useSession()
+  return (
+    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line-strong bg-surface px-6 py-20 text-center">
+      <Database size={28} className="mb-3 text-ink-3" />
+      <p className="text-[15px] font-semibold text-ink">No data yet</p>
+      <p className="mt-1 text-[13px] text-ink-3">{can('manageSources') ? 'Connect the INR Google Sheets to start.' : 'An Owner or Admin needs to connect the Google Sheets.'}</p>
+      {can('manageSources') && (
+        <Link to="/sources" className="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-[13px] font-semibold text-white shadow-sm hover:bg-accent-strong">
+          <Database size={14} /> Go to Data Sources
+        </Link>
+      )}
+    </div>
+  )
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
   const { pathname } = useLocation()
+  const { isEmpty } = useData()
   const current = ALL_ITEMS.find((i) => (i.path === '/' ? pathname === '/' : pathname.startsWith(i.path)))
 
   useEffect(() => setOpen(false), [pathname])
+  const showEmpty = isEmpty && !!current && ANALYTICS_PATHS.has(current.path)
 
   return (
     <div className="flex h-full">
@@ -93,11 +114,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             <FreshnessBadge />
             <div className="flex flex-wrap items-center gap-2">
               <div id="page-toolbar" className="contents" />
-              {current?.filters && <FilterBar brand={current.filters === 'all'} />}
+              {current?.filters && !showEmpty && <FilterBar brand={current.filters === 'all'} />}
             </div>
           </div>
         </header>
-        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6 lg:py-8">{children}</main>
+        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6 lg:py-8">{showEmpty ? <NoDataState /> : children}</main>
       </div>
     </div>
   )

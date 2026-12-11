@@ -20,8 +20,9 @@
 - [x] Cleaner pages: title only in the top bar, no explanatory paragraphs (details in ⓘ hints), page controls in one toolbar row, heatmap and Auto reading toggle removed, Overview KPI cards open their detail page
 - [x] Automation rebuilt around containment rate (target 50%, Good/Low by month, monthly breakdown)
 - [x] Agent Performance → SLA Performance: SLA targets, compliance, FRT/MRT by agent, agent → month → week drill-down with status
+- [x] Demo data removed: analytics pages show No data yet until sheets are synced; Data Sources shows Sign-in required in production
 - [x] Chat Categories module removed (category tab not maintained after May)
-- [x] App renamed to HeyVIP CS TEAM REPORT
+- [x] Branding: HeyVIP logo in the sidebar, app named Dashboard, shield favicon
 - [x] All time-series charts are line charts (rankings stay as bar lists)
 - [x] Roles changed to Owner (full control) and Admin (all except users and system settings)
 - [ ] Review with the team, adjust design

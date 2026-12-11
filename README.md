@@ -1,11 +1,11 @@
-# HeyVIP CS TEAM REPORT
+# HeyVIP Dashboard
 
 Customer service analytics for the INR team: conversation volume, automation, peaks and
 valleys, agent performance, QA mistakes and chat categories — read from the team's Google
 Sheets, with standalone HTML management reports.
 
-> **Status: Phase 2 (UI).** The app runs on clearly labelled demo data. Real data arrives in
-> Phase 3. Do not deploy publicly before Phase 7 (authentication) is complete.
+> **Status:** UI complete; Google Sheets integration in progress. Pages show *No data yet* until the
+> sheets are connected. Admin actions stay locked until sign-in (Phase 7) is complete.
 > Progress: [docs/CHECKLIST.md](docs/CHECKLIST.md)
 
 ## Stack
@@ -22,7 +22,6 @@ src/         React app
   modules/   One file per page
   components/layout · ui · charts
   state/     Data, filters, session
-  data/      Demo dataset (development only)
 worker/      API (Hono), served by functions/api/[[path]].ts on Cloudflare Pages
 functions/   Cloudflare Pages Functions
 docs/        Data dictionary, KPI formulas, environment, checklist

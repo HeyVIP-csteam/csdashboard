@@ -23,11 +23,10 @@ app.get('/api/health', (c) =>
   c.json({ ok: true, env: c.env.APP_ENV, reportingTz: c.env.REPORTING_TZ, time: new Date().toISOString() }),
 )
 
-/** Tells the UI where its data comes from. Until Phase 5 dashboards use demo data. */
+/** Tells the UI where its data comes from. Real data arrives once sources are synced (Phase 4–5). */
 app.get('/api/meta', (c) =>
   c.json({
-    dataMode: 'demo',
-    freshness: { status: 'demo', lastSuccessfulSync: null, lastAttempt: null, lastError: null },
+    freshness: { status: 'none', lastSuccessfulSync: null, lastAttempt: null, lastError: null },
   }),
 )
 

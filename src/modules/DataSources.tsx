@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import clsx from 'clsx'
-import { CircleAlert, CircleCheck, CircleDashed, Copy, Database, ExternalLink, KeyRound, Loader2, Pencil, Plug, Plus, Share2, Trash2, TriangleAlert } from 'lucide-react'
+import { CircleAlert, CircleCheck, CircleDashed, Copy, Database, ExternalLink, KeyRound, Loader2, Lock, Pencil, Plug, Plus, Share2, Trash2, TriangleAlert } from 'lucide-react'
 import { SOURCE_KINDS, parseSpreadsheetId, spreadsheetUrl, type DataSource, type DataSourceInput, type SourceKind, type SourceStatus, type ValidationErrors } from '../../shared/sources'
 import { ApiError, detectMode, sourcesClient, type ApiMode, type SetupInfo } from '../lib/sourcesApi'
 import { fmtTimestamp } from '../lib/format'
@@ -300,6 +300,7 @@ export function DataSourcesPage() {
   const [setup, setSetup] = useState<SetupInfo | null>(null)
   const [list, setList] = useState<DataSource[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [needsSignIn, setNeedsSignIn] = useState(false)
   const [editing, setEditing] = useState<DataSource | 'new' | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [notice, setNotice] = useState<{ tone: 'good' | 'bad' | 'neutral'; text: string } | null>(null)
@@ -317,7 +318,8 @@ export function DataSourcesPage() {
       setList(items)
       setLoadError(null)
     } catch (e) {
-      setLoadError(e instanceof Error ? e.message : 'Could not load data sources')
+      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) setNeedsSignIn(true)
+      else setLoadError(e instanceof Error ? e.message : 'Could not load data sources')
     }
   }, [client])
 
@@ -366,9 +368,11 @@ export function DataSourcesPage() {
     <>
       <PageHeader
         actions={
-          <Button variant="primary" onClick={() => setEditing('new')} disabled={!client}>
-            <Plus size={14} /> Add data source
-          </Button>
+          !needsSignIn && (
+            <Button variant="primary" onClick={() => setEditing('new')} disabled={!client}>
+              <Plus size={14} /> Add data source
+            </Button>
+          )
         }
       />
 
@@ -388,7 +392,11 @@ export function DataSourcesPage() {
       )}
 
       <Card title="Sources">
-        {loadError ? (
+        {needsSignIn ? (
+          <EmptyState icon={<Lock size={22} />} title="Sign-in required">
+            Data sources can be managed once sign-in is enabled.
+          </EmptyState>
+        ) : loadError ? (
           <EmptyState icon={<CircleAlert size={22} />} title="Could not load data sources">
             {loadError}
             <div className="mt-3">
