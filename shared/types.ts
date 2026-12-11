@@ -64,17 +64,6 @@ export interface QaMistake {
   pic: string | null
 }
 
-export const CHAT_CATEGORIES = ['Deposit', 'Withdraw', 'Promotion', 'Game Issue', 'Account Issue'] as const
-export type ChatCategory = (typeof CHAT_CATEGORIES)[number]
-
-/** Monthly category counts per brand — from the "Chat Category" tab. */
-export interface CategoryCount {
-  month: string // YYYY-MM
-  brand: Brand
-  category: ChatCategory
-  count: number | null
-}
-
 /**
  * Freshness of the data being shown.
  *  - live:   read straight from Google Sheets during this request (source preview only)
@@ -95,7 +84,6 @@ export interface Dataset {
   daily: DailyVolume[]
   agentWeekly: AgentWeekly[]
   mistakes: QaMistake[]
-  categories: CategoryCount[]
   freshness: Freshness
 }
 

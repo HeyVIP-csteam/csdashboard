@@ -12,7 +12,6 @@ import { PeaksPage } from './modules/Peaks'
 import { AutomationPage } from './modules/Automation'
 import { AgentsPage } from './modules/Agents'
 import { QaPage } from './modules/Qa'
-import { CategoriesPage } from './modules/Categories'
 import { ReportsPage } from './modules/Reports'
 import { DataSourcesPage } from './modules/DataSources'
 import { UsersPage } from './modules/Users'
@@ -41,7 +40,6 @@ export function App() {
                 <Route path="/automation" element={<AutomationPage />} />
                 <Route path="/agents" element={<AgentsPage />} />
                 <Route path="/qa" element={<QaPage />} />
-                <Route path="/categories" element={<CategoriesPage />} />
                 <Route path="/reports" element={<ReportsPage />} />
                 <Route path="/sources" element={<RequirePermission permission="manageSources"><DataSourcesPage /></RequirePermission>} />
                 <Route path="/users" element={<RequirePermission permission="manageUsers"><UsersPage /></RequirePermission>} />

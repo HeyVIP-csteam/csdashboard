@@ -13,12 +13,12 @@ page (link or ID, report type, year). The report type selects the layout parser 
 
 | Source | Tabs read | Grain | Used for |
 |---|---|---|---|
-| INR Weekly & monthly chat report | `Jan` … `Dec`, `Chat Category ` | day × brand | Volume, automation, peaks, categories |
+| INR Weekly & monthly chat report | `Jan` … `Dec` | day × brand | Volume, containment, peaks |
 | CX INR Skill report | `Jan` … `Dec` | agent × reporting week | FRT, MRT, AHT, CSAT, agent volume |
 | CX INR Mistake report | `Jan` … `Dec` | one QA finding | QA mistakes |
 
-Tabs that are **not** read (derived summaries, helpers or hidden): `Overall`, ` Weekly`, `Traffic`
-(weekly report); `Summary`, `SC cal…`, `SC(Digit format)`, `PLAN-A…`, `PLAN-B…` (skill report);
+Tabs that are **not** read (derived summaries, helpers or hidden): `Overall`, ` Weekly`, `Traffic`,
+`Chat Category ` (weekly report — no longer used); `Summary`, `SC cal…`, `SC(Digit format)`, `PLAN-A…`, `PLAN-B…` (skill report);
 `Dropdown`, `SOP`, `CS summary`, `Yearly`, `Bot mistake` (mistake report). The dashboard
 recomputes every summary from the raw tabs.
 
@@ -33,12 +33,6 @@ recomputes every summary from the raw tabs.
 
 Blank brand cells are **no data**, not 0. Formula columns that show 0 for days not yet
 entered (e.g. `P10:R33` in December) are ignored.
-
-## Chat Category tab
-
-Blocks per month (title row, then `TAG | DEPOSIT | WITHDRAW | Promotion | Game Issue | Account Issue`,
-then one row per brand: CX, BJ, BV, MP, JW). `JW` is mapped to the `Welcome` brand.
-Account Issue is absent in some months → null for those months.
 
 ## Skill report — month tabs
 

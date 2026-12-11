@@ -1,4 +1,4 @@
-import { CalendarDays, Bot, Database, FileText, LayoutDashboard, Settings, ShieldAlert, Tags, Users, UserCog, Activity } from 'lucide-react'
+import { CalendarDays, Bot, Database, FileText, LayoutDashboard, Settings, ShieldAlert, Users, UserCog, Activity } from 'lucide-react'
 import type { ComponentType } from 'react'
 import type { Permission } from '../../../shared/permissions'
 
@@ -22,7 +22,6 @@ export const NAV: { group: string; items: NavItem[] }[] = [
       { path: '/automation', label: 'Automation', icon: Bot, filters: 'all' },
       { path: '/agents', label: 'Agent Performance', icon: Users, filters: 'date' },
       { path: '/qa', label: 'QA Mistakes', icon: ShieldAlert, filters: 'date' },
-      { path: '/categories', label: 'Chat Categories', icon: Tags, filters: 'all' },
     ],
   },
   { group: 'Reporting', items: [{ path: '/reports', label: 'Management Reports', icon: FileText }] },

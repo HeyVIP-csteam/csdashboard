@@ -4,7 +4,7 @@ import { Badge, Card } from '../components/ui/primitives'
 const REPORTS = [
   { name: 'Daily Performance', desc: 'One day vs previous day and same weekday last week, brand breakdown.' },
   { name: 'Weekly Performance', desc: 'Week totals, automation, agent weekly metrics, QA findings.' },
-  { name: 'Monthly Performance', desc: 'Month totals and trends, agents, QA, categories, peaks.' },
+  { name: 'Monthly Performance', desc: 'Month totals and trends, containment, agents, QA, peaks.' },
   { name: 'Overall Overview', desc: 'Year-to-date executive summary across all modules.' },
   { name: 'Agent Performance', desc: 'Per-agent FRT, MRT, AHT, CSAT and volume vs team average.' },
   { name: 'Chat Peaks & Valleys', desc: 'Busiest and quietest days, weekday profile, weekly trend.' },

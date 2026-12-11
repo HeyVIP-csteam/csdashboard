@@ -24,10 +24,10 @@ export interface SourceKindDef {
 export const SOURCE_KINDS: Record<SourceKind, SourceKindDef> = {
   chat_report: {
     label: 'Weekly & monthly chat report',
-    description: 'Daily chats per brand, agent-assigned vs bot-only (one tab per month) and the Chat Category tab.',
+    description: 'Daily chats per brand, agent-assigned vs bot-only (one tab per month).',
     requiredTabs: MONTH_TABS,
-    optionalTabs: ['Chat Category'],
-    feeds: 'Overview, Daily Report, Peaks & Valleys, Automation, Chat Categories',
+    optionalTabs: [],
+    feeds: 'Overview, Daily Report, Peaks & Valleys, Automation',
   },
   skill_report: {
     label: 'Skill report',
@@ -97,7 +97,7 @@ export function spreadsheetUrl(id: string): string {
   return `https://docs.google.com/spreadsheets/d/${id}/edit`
 }
 
-/** Tab names in the sheets sometimes carry stray spaces ("Chat Category "); compare trimmed and case-insensitive. */
+/** Tab names in the sheets sometimes carry stray spaces; compare trimmed and case-insensitive. */
 export function normaliseTab(name: string): string {
   return name.trim().toLowerCase()
 }

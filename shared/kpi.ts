@@ -10,7 +10,7 @@
  *    are excluded. (The source sheets average weeks equally and count empty
  *    weeks as 0, which understates FRT/MRT/AHT for part-month agents.)
  */
-import type { AgentWeekly, Brand, CategoryCount, DailyVolume, QaMistake } from './types'
+import type { AgentWeekly, Brand, DailyVolume, QaMistake } from './types'
 import { type DateRange, inRange, monthOf, weekdayIndex } from './dates'
 
 export function sumNullable(values: (number | null | undefined)[]): number | null {
@@ -216,7 +216,7 @@ export function teamSummary(rows: AgentWeekly[], who?: Pick<AgentWeekly, 'agentI
   }
 }
 
-// ---------------------------------------------------------------- QA & categories
+// ---------------------------------------------------------------- QA
 
 export function countBy<T, K extends string>(rows: T[], key: (r: T) => K): Map<K, number> {
   const m = new Map<K, number>()
@@ -226,8 +226,4 @@ export function countBy<T, K extends string>(rows: T[], key: (r: T) => K): Map<K
 
 export function mistakesInRange(rows: QaMistake[], range: DateRange): QaMistake[] {
   return rows.filter((r) => inRange(r.date, range))
-}
-
-export function categoriesInMonths(rows: CategoryCount[], months: Set<string>): CategoryCount[] {
-  return rows.filter((r) => months.has(r.month))
 }
