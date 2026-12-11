@@ -18,12 +18,12 @@
     "REPORTING_TZ": "Asia/Taipei",
     "APP_ENV": "production"
   },
-  // Create with: npx wrangler d1 create cs-dashboard   — then paste the id below.
+  // D1 database for configuration, synced data, users and report snapshots.
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "cs-dashboard",
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "database_id": "595b17e1-6c63-418a-8227-ab2addd312d2",
       "migrations_dir": "migrations"
     }
   ]
