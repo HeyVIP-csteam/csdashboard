@@ -34,7 +34,7 @@
 - [x] Data Sources page: paste link or ID, report type, year, Save & connect, status, inline remove confirm
 - [x] Connection test reads only title + tab names and checks required tabs per report type
 - [x] Parsers for the three existing layouts (`shared/parsers.ts`: month tabs, week blocks, columns found by header text)
-- [x] Values are read as entered in the sheets; data notes flag CSAT above 100%, year mismatch, unknown mistake types
+- [x] Values are read as entered in the sheets (kept by the team: mistake dates use the sheet's year, all-zero days and 0-chat weeks count as no data); data notes flag CSAT above 100%, year mismatch, unknown mistake types
 - [x] Internal / Outsource team per sheet; team switch on Overview, SLA and QA
 - [x] Verified against the 2026 sheets: Nov CX agent chats 43,449 = sheet total = Skill report total
 
@@ -46,7 +46,7 @@
 
 ## Phase 5 — Analytics engine
 - [x] `/api/data` backed by D1; every page reads real data
-- [ ] Verify numbers against the sheets (sample checks)
+- [x] Verify numbers against the sheets (checked by the team, 11 Dec 2026)
 
 ## Phase 6 — HTML report generator
 - [ ] 7 report types, preview, standalone offline HTML, print/PDF, snapshots
@@ -59,9 +59,9 @@
 
 ## Phase 8 — Testing & deployment
 - [x] Cloudflare Pages project config (wrangler.jsonc, Pages Function for /api, D1 binding, auto schema)
-- [ ] GitHub → Cloudflare Pages continuous deployment verified
-- [ ] Production deploy (only after Phase 7 passes)
+- [x] GitHub → Cloudflare Pages continuous deployment verified
+- [x] Production deploy (after sign-in and roles were in place)
 
 ## Open items from the team
-- [ ] Outsource agent data (pending)
+- [x] Outsource agent data (Skill and Mistake report sheets added)
 - [ ] GitHub write access for Claude on `HeyVIP-csteam/csdashboard`
