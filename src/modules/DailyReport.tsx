@@ -166,7 +166,7 @@ export function DailyReportPage() {
         <KpiCard label="Total conversations" value={fmtInt(d.volume.total)} hint={DEF.total} sub={compare(d.volume.total, pd.volume.total, lw.volume.total)} />
         <KpiCard label="Agent-handled" value={fmtInt(d.volume.agent)} hint={DEF.agent} sub={compare(d.volume.agent, pd.volume.agent, lw.volume.agent)} />
         <KpiCard label="Bot-handled" value={fmtInt(d.volume.bot)} hint={DEF.bot} sub={compare(d.volume.bot, pd.volume.bot, lw.volume.bot)} />
-        <KpiCard label="Automation rate" value={fmtPct(d.volume.automationRate)} hint={DEF.automation} sub={compare(d.volume.automationRate, pd.volume.automationRate, lw.volume.automationRate, true)} />
+        <KpiCard label="Containment rate" value={fmtPct(d.volume.automationRate)} hint={DEF.automation} sub={compare(d.volume.automationRate, pd.volume.automationRate, lw.volume.automationRate, true)} />
       </div>
 
       <div className="mt-4 grid gap-4 2xl:grid-cols-5">

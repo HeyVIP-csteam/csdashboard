@@ -53,7 +53,7 @@ export function OverviewPage() {
           <KpiCard icon={<MessagesSquare size={14} />} to="/daily" label="Total conversations" value={fmtInt(c.volume.total)} hint={DEF.total} delta={{ value: pctChange(c.volume.total, p.volume.total), unit: 'pct', neutral: true }} />
           <KpiCard icon={<UserRound size={14} />} to="/daily" label="Agent-handled" value={fmtInt(c.volume.agent)} hint={DEF.agent} delta={{ value: pctChange(c.volume.agent, p.volume.agent), unit: 'pct', neutral: true }} />
           <KpiCard icon={<Bot size={14} />} to="/automation" label="Bot-handled" value={fmtInt(c.volume.bot)} hint={DEF.bot} delta={{ value: pctChange(c.volume.bot, p.volume.bot), unit: 'pct', neutral: true }} />
-          <KpiCard icon={<Gauge size={14} />} to="/automation" label="Automation rate" value={fmtPct(c.volume.automationRate)} hint={DEF.automation} delta={{ value: ptsChange(c.volume.automationRate, p.volume.automationRate), unit: 'pts' }} />
+          <KpiCard icon={<Gauge size={14} />} to="/automation" label="Containment rate" value={fmtPct(c.volume.automationRate)} hint={DEF.automation} delta={{ value: ptsChange(c.volume.automationRate, p.volume.automationRate), unit: 'pts' }} />
           <KpiCard icon={<MessagesSquare size={14} />} to="/peaks" label="Avg per day" value={fmtInt(c.volume.avgDaily)} hint={DEF.avgDaily} delta={{ value: pctChange(c.volume.avgDaily, p.volume.avgDaily), unit: 'pct', neutral: true }} />
         </div>
         <div className="mt-4 grid gap-4 xl:grid-cols-3">

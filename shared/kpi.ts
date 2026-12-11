@@ -29,7 +29,18 @@ export function totalChats(row: Pick<DailyVolume, 'agent' | 'bot'>): number | nu
   return sumNullable([row.agent, row.bot])
 }
 
-/** Automation rate = bot-only ÷ (bot-only + agent-assigned). */
+/**
+ * Containment target: share of conversations the bot should resolve without an
+ * agent. Months at or above it are "Good", below it "Low".
+ */
+export const CONTAINMENT_TARGET = 0.5
+
+export type ContainmentStatus = 'good' | 'low'
+export function containmentStatus(rate: number | null): ContainmentStatus | null {
+  return rate === null ? null : rate >= CONTAINMENT_TARGET ? 'good' : 'low'
+}
+
+/** Containment (automation) rate = bot-only ÷ (bot-only + agent-assigned). */
 export function automationRate(bot: number | null, agent: number | null): number | null {
   if (bot === null || agent === null) return null
   const total = bot + agent

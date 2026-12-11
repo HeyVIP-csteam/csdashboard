@@ -8,7 +8,7 @@ All formulas live in `shared/kpi.ts`; the dashboard and the reports use the same
 | Total conversations | agent-assigned + bot-only | sum over days × brands |
 | Agent-handled | "Chat Assigned to Agent" | sum |
 | Bot-handled | "Chat Not assigned to Agent (Only By Bot)" | sum |
-| Automation rate | bot ÷ (bot + agent) | computed from the summed totals, never averaged |
+| Containment rate (automation) | bot ÷ (bot + agent) | computed from the summed totals, never averaged; target 50% — Good ≥ 50%, Low < 50% |
 | Avg per day | total ÷ days with data | days not yet entered are excluded |
 | FRT / MRT / AHT | Σ(weekly value × weekly chats) ÷ Σ(weekly chats) | weeks with 0 chats or no value are excluded |
 | CSAT (rating rate) | Σ(weekly rate × weekly chats) ÷ Σ(weekly chats) | same weighting |
