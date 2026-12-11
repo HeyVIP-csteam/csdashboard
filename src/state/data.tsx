@@ -32,6 +32,8 @@ interface DataState {
   progress: { done: number; total: number } | null
   /** Errors from the last refresh, one per failed sheet. */
   syncErrors: string[]
+  /** Both Internal and Outsource agent data exist (checked before any team filter). */
+  hasTeams: boolean
 }
 
 const DataContext = createContext<DataState | null>(null)
@@ -119,7 +121,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
       .sort()
     const t = today()
     const isEmpty = dataset.daily.length === 0 && dataset.agentWeekly.length === 0 && dataset.mistakes.length === 0
-    return { isEmpty, latestDate: dates[dates.length - 1] ?? t, earliestDate: dates[0] ?? `${t.slice(0, 4)}-01-01` }
+    const hasTeams = dataset.agentWeekly.some((r) => r.team === 'Outsource') || dataset.mistakes.some((r) => r.team === 'Outsource')
+    return { isEmpty, hasTeams, latestDate: dates[dates.length - 1] ?? t, earliestDate: dates[0] ?? `${t.slice(0, 4)}-01-01` }
   }, [dataset])
 
   return <DataContext.Provider value={{ dataset, loading, ...derived, refresh, syncing, progress, syncErrors }}>{children}</DataContext.Provider>
@@ -143,8 +146,7 @@ export function TeamScope({ children }: { children: ReactNode }) {
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>
 }
 
-/** True when both Internal and Outsource agent data exist, so a team choice is meaningful. */
+/** True when Outsource data exists, so a team choice is meaningful. Uses the unfiltered data, so the switch never hides itself. */
 export function useHasTeams(): boolean {
-  const { dataset } = useData()
-  return useMemo(() => dataset.agentWeekly.some((r) => r.team === 'Outsource') || dataset.mistakes.some((r) => r.team === 'Outsource'), [dataset])
+  return useData().hasTeams
 }
