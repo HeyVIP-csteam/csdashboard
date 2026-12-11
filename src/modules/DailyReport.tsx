@@ -28,17 +28,17 @@ function DailyBreakdown({ month, rows, selected, latestDate, onSelect }: { month
   const num = (v: number | null) => <span className={v === null ? 'text-ink-3' : undefined}>{v === null ? '–' : fmtInt(v)}</span>
 
   return (
-    <div className="max-h-[560px] overflow-auto rounded-lg border border-line">
+    <div className="max-h-[560px] overflow-auto rounded-lg border border-line-strong">
       <table className="w-full border-separate border-spacing-0 text-[12px] tabular">
-        <thead className="sticky top-0 z-10 bg-surface">
+        <thead className="sticky top-0 z-10 bg-canvas">
           <tr>
-            <th rowSpan={2} className="sticky left-0 z-20 border-b border-r border-line bg-surface px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-ink-3">
+            <th rowSpan={2} className="sticky left-0 z-20 border-b-2 border-r-2 border-line-strong bg-canvas px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-ink-2">
               Date
             </th>
-            <th colSpan={BRANDS.length + 1} className="border-b border-r border-line px-3 py-1.5 text-center text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--color-s1)' }}>
+            <th colSpan={BRANDS.length + 1} className="border-b border-r-2 border-b-line border-r-line-strong bg-accent-soft/60 px-3 py-2 text-center text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--color-s1)' }}>
               Chat assigned to agent
             </th>
-            <th colSpan={BRANDS.length + 1} className="border-b border-line px-3 py-1.5 text-center text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--color-s2)' }}>
+            <th colSpan={BRANDS.length + 1} className="border-b border-line bg-[color-mix(in_srgb,var(--color-s2)_10%,transparent)] px-3 py-2 text-center text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--color-s2)' }}>
               Bot only (not assigned to agent)
             </th>
           </tr>
@@ -46,11 +46,11 @@ function DailyBreakdown({ month, rows, selected, latestDate, onSelect }: { month
             {(['agent', 'bot'] as const).map((k) => (
               <Fragment key={k}>
                 {BRANDS.map((b) => (
-                  <th key={k + b} className="border-b border-line px-3 py-1.5 text-right text-[11px] font-semibold text-ink-2">
+                  <th key={k + b} className="border-b-2 border-r border-b-line-strong border-r-line bg-canvas px-3 py-2 text-right text-[11px] font-semibold text-ink-2">
                     {b}
                   </th>
                 ))}
-                <th key={k + 'total'} className={clsx('border-b border-line px-3 py-1.5 text-right text-[11px] font-semibold text-ink', k === 'agent' && 'border-r')}>
+                <th key={k + 'total'} className={clsx('border-b-2 border-b-line-strong bg-line/60 px-3 py-2 text-right text-[11px] font-bold text-ink', k === 'agent' && 'border-r-2 border-r-line-strong')}>
                   Total
                 </th>
               </Fragment>
@@ -59,18 +59,18 @@ function DailyBreakdown({ month, rows, selected, latestDate, onSelect }: { month
         </thead>
         <tbody>
           {days.map((date) => (
-            <tr key={date} onClick={() => onSelect(date)} className={clsx('cursor-pointer', date === selected ? 'bg-accent-soft' : 'hover:bg-canvas/70')}>
-              <td className={clsx('sticky left-0 border-b border-r border-line px-3 py-1.5 font-medium whitespace-nowrap', date === selected ? 'bg-accent-soft text-accent' : 'bg-surface text-ink')}>
+            <tr key={date} onClick={() => onSelect(date)} className={clsx('cursor-pointer', date === selected ? 'bg-accent-soft' : 'hover:bg-accent-soft/50')}>
+              <td className={clsx('sticky left-0 border-b border-r-2 border-b-line border-r-line-strong px-3 py-2 font-medium whitespace-nowrap', date === selected ? 'bg-accent-soft text-accent' : 'bg-surface text-ink')}>
                 {fmtDate(date, { day: '2-digit', month: 'short' })} <span className="font-normal text-ink-3">{WEEKDAYS[weekdayIndex(date)]}</span>
               </td>
               {(['agent', 'bot'] as const).map((k) => (
                 <Fragment key={k}>
                   {BRANDS.map((b) => (
-                    <td key={k + b} className="border-b border-line px-3 py-1.5 text-right text-ink-2">
+                    <td key={k + b} className="border-b border-r border-line px-3 py-2 text-right text-ink-2">
                       {num(cell(date, b, k))}
                     </td>
                   ))}
-                  <td key={k + 'total'} className={clsx('border-b border-line px-3 py-1.5 text-right font-semibold text-ink', k === 'agent' && 'border-r')}>
+                  <td key={k + 'total'} className={clsx('border-b border-line bg-canvas/80 px-3 py-2 text-right font-semibold text-ink', k === 'agent' && 'border-r-2 border-r-line-strong')}>
                     {num(dayTotal(date, k))}
                   </td>
                 </Fragment>
@@ -80,15 +80,15 @@ function DailyBreakdown({ month, rows, selected, latestDate, onSelect }: { month
         </tbody>
         <tfoot className="sticky bottom-0 bg-canvas">
           <tr>
-            <td className="sticky left-0 border-r border-t border-line bg-canvas px-3 py-2 font-semibold text-ink">{fmtMonth(month)} total</td>
+            <td className="sticky left-0 border-r-2 border-t-2 border-line-strong bg-canvas px-3 py-2.5 font-semibold text-ink">{fmtMonth(month)} total</td>
             {(['agent', 'bot'] as const).map((k) => (
               <Fragment key={k}>
                 {BRANDS.map((b) => (
-                  <td key={k + b} className="border-t border-line px-3 py-2 text-right font-semibold text-ink">
+                  <td key={k + b} className="border-r border-t-2 border-r-line border-t-line-strong px-3 py-2.5 text-right font-semibold text-ink">
                     {num(colTotal(b, k))}
                   </td>
                 ))}
-                <td key={k + 'total'} className={clsx('border-t border-line px-3 py-2 text-right font-bold text-ink', k === 'agent' && 'border-r')}>
+                <td key={k + 'total'} className={clsx('border-t-2 border-t-line-strong bg-line/60 px-3 py-2.5 text-right font-bold text-ink', k === 'agent' && 'border-r-2 border-r-line-strong')}>
                   {num(sumNullable(BRANDS.map((b) => colTotal(b, k))))}
                 </td>
               </Fragment>
@@ -176,8 +176,8 @@ export function DailyReportPage() {
         <KpiCard label="Automation rate" value={fmtPct(d.volume.automationRate)} hint={DEF.automation} sub={compare(d.volume.automationRate, pd.volume.automationRate, lw.volume.automationRate, true)} />
       </div>
 
-      <div className="mt-4 grid gap-4 xl:grid-cols-5">
-        <Card className="xl:col-span-3" title="Last 14 days">
+      <div className="mt-4 grid gap-4 2xl:grid-cols-5">
+        <Card className="2xl:col-span-3" title="Last 14 days">
           <TrendChart
             data={tr.points}
             xKey="date"
@@ -191,7 +191,7 @@ export function DailyReportPage() {
             ]}
           />
         </Card>
-        <Card className="xl:col-span-2" title="By brand">
+        <Card className="2xl:col-span-2" title="By brand">
           <DataTable
             dense
             rows={brandRows}
