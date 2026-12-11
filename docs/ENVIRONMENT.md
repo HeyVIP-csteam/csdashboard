@@ -8,7 +8,7 @@ Nothing secret is ever committed. Secrets are set in Cloudflare with
 | `REPORTING_TZ` | var (wrangler.jsonc) | 2 | `Asia/Taipei` — fixed GMT+8 |
 | `APP_ENV` | var | 2 | `production` in wrangler.jsonc; `development` only in local `.dev.vars` |
 | `GOOGLE_SA_KEY` | **secret** | 3 | Google service account JSON key (single line). Read-only access to the sheets |
-| `SESSION_SECRET` | **secret** | 7 | 32+ random bytes for signing session cookies |
+| `SETUP_CODE` | **secret** | 7 | One-time code entered on the first-run page to create the Owner account. Only works while no users exist. |
 | `DB` | D1 binding | 3 | Configuration, normalised data, sync logs, users, report snapshots |
 
 Deployment and first-time setup: see [DEPLOYMENT.md](DEPLOYMENT.md).

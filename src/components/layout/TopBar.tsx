@@ -1,6 +1,6 @@
 import clsx from 'clsx'
-import { CalendarDays, Check, ChevronDown, Moon, Settings as SettingsIcon, Sun } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { CalendarDays, Check, ChevronDown, LogOut, Moon, Settings as SettingsIcon, Sun } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ROLE_LABELS } from '../../../shared/permissions'
 import type { Role } from '../../../shared/types'
@@ -103,21 +103,16 @@ function ThemeToggle() {
 }
 
 function UserMenu() {
-  const { role, name, can, setPreviewRole } = useSession()
+  const { mode, user, role, name, can, setPreviewRole, signOut } = useSession()
   const { open, setOpen, ref } = usePopover()
   const initial = name.trim().charAt(0).toUpperCase()
-  const Item = ({ children, onClick, active }: { children: ReactNode; onClick: () => void; active?: boolean }) => (
-    <button type="button" onClick={onClick} className="flex w-full items-center justify-between rounded-md px-2.5 py-2 text-[13px] text-ink hover:bg-canvas">
-      {children}
-      {active && <Check size={14} className="text-accent" />}
-    </button>
-  )
+  const preview = mode === 'preview'
   return (
     <div className="relative" ref={ref}>
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="menu" className={clsx(shell, 'gap-2.5 pl-1.5 pr-2.5 hover:bg-canvas sm:pr-3')}>
         <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-[13px] font-bold text-white">{initial}</span>
         <span className="hidden text-left leading-tight sm:block">
-          <span className="block max-w-44 truncate text-[13px] font-semibold text-ink">{name}</span>
+          <span className="block max-w-44 truncate text-[13px] font-semibold text-ink">{user?.email ?? name}</span>
           <span className="block text-[11px] font-medium text-accent">{ROLE_LABELS[role]}</span>
         </span>
         <ChevronDown size={14} className={clsx('text-ink-3 transition-transform', open && 'rotate-180')} />
@@ -126,30 +121,46 @@ function UserMenu() {
         <div role="menu" className="absolute right-0 top-12 z-40 w-64 overflow-hidden rounded-xl border border-line bg-surface shadow-pop">
           <div className="border-b border-line px-3.5 py-3">
             <div className="text-[13px] font-semibold text-ink">{name}</div>
-            <div className="text-[11px] text-ink-3">Sign-in arrives in Phase 7</div>
+            <div className="truncate text-[11px] text-ink-3">{user?.email ?? 'Design preview'}</div>
           </div>
-          <div className="p-1.5">
-            <div className="px-2.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-3">Preview as</div>
-            {(['owner', 'admin'] as Role[]).map((r) => (
-              <Item
-                key={r}
-                active={role === r}
-                onClick={() => {
-                  setPreviewRole(r)
-                  setOpen(false)
-                }}
-              >
-                {ROLE_LABELS[r]}
-              </Item>
-            ))}
-          </div>
-          {can('manageSettings') && (
-            <div className="border-t border-line p-1.5">
+          {preview && (
+            <div className="p-1.5">
+              <div className="px-2.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-3">Preview as</div>
+              {(['owner', 'admin'] as Role[]).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => {
+                    setPreviewRole(r)
+                    setOpen(false)
+                  }}
+                  className="flex w-full items-center justify-between rounded-md px-2.5 py-2 text-[13px] text-ink hover:bg-canvas"
+                >
+                  {ROLE_LABELS[r]}
+                  {role === r && <Check size={14} className="text-accent" />}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="border-t border-line p-1.5">
+            {can('manageSettings') && (
               <Link to="/settings" onClick={() => setOpen(false)} className="flex items-center gap-2 rounded-md px-2.5 py-2 text-[13px] text-ink hover:bg-canvas">
                 <SettingsIcon size={14} className="text-ink-3" /> Settings
               </Link>
-            </div>
-          )}
+            )}
+            {!preview && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false)
+                  signOut()
+                }}
+                className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-[13px] text-ink hover:bg-canvas"
+              >
+                <LogOut size={14} className="text-ink-3" /> Sign out
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>

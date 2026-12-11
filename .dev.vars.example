@@ -5,4 +5,4 @@ APP_ENV=development
 # (Phase 3) Google service account JSON key, as a single line
 GOOGLE_SA_KEY=
 # (Phase 7) Random 32+ byte secret used to sign session cookies
-SESSION_SECRET=
+SETUP_CODE=

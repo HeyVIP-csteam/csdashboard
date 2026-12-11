@@ -1,14 +1,21 @@
 /**
  * API entry point (Hono). Served on Cloudflare Pages through functions/api/[[path]].ts.
  *
- * Phase 3 (in progress): Data Source Management API backed by D1.
- * Later phases add sync (4), analytics API (5), report snapshots (6) and real
- * sign-in (7). Protected routes fail closed in production until Phase 7.
+ * Routes:
+ *   /api/health, /api/meta      public
+ *   /api/auth/*                 sign-in, first-Owner setup, setup links
+ *   /api/users/*                User Management (Owner)
+ *   /api/sources/*              Data Sources (Owner, Admin)
+ * Every protected route checks the signed-in user's role on the server.
  */
 import { Hono } from 'hono'
+import { csrf } from 'hono/csrf'
+import { HTTPException } from 'hono/http-exception'
+import { auth } from './auth'
 import type { AppEnv } from './env'
-import { sources } from './sources'
 import { ensureSchema } from './schema'
+import { sources } from './sources'
+import { users } from './users'
 
 const app = new Hono<AppEnv>()
 
@@ -17,31 +24,30 @@ app.use('/api/*', async (c, next) => {
   c.header('Cache-Control', 'no-store')
   c.header('X-Content-Type-Options', 'nosniff')
   c.header('Referrer-Policy', 'no-referrer')
+  c.header('X-Frame-Options', 'DENY')
 })
 
-app.get('/api/health', (c) =>
-  c.json({ ok: true, env: c.env.APP_ENV, reportingTz: c.env.REPORTING_TZ, time: new Date().toISOString() }),
-)
+// Reject cross-site form posts; JSON requests from other sites are already blocked by CORS.
+app.use('/api/*', csrf())
 
-/** Tells the UI where its data comes from. Real data arrives once sources are synced (Phase 4–5). */
-app.get('/api/meta', (c) =>
-  c.json({
-    freshness: { status: 'none', lastSuccessfulSync: null, lastAttempt: null, lastError: null },
-  }),
-)
+app.get('/api/health', (c) => c.json({ ok: true, reportingTz: c.env.REPORTING_TZ, time: new Date().toISOString() }))
 
-app.use('/api/sources/*', async (c, next) => {
+// Make sure the tables exist before any route that uses the database.
+app.use('/api/*', async (c, next) => {
   await ensureSchema(c.env.DB)
   await next()
 })
-app.use('/api/sources', async (c, next) => {
-  await ensureSchema(c.env.DB)
-  await next()
-})
+
+/** Tells the UI where its data comes from. Real data arrives once sources are synced. */
+app.get('/api/meta', (c) => c.json({ freshness: { status: 'none', lastSuccessfulSync: null, lastAttempt: null, lastError: null } }))
+
+app.route('/api/auth', auth)
+app.route('/api/users', users)
 app.route('/api/sources', sources)
 
 app.notFound((c) => c.json({ error: 'not_found' }, 404))
 app.onError((err, c) => {
+  if (err instanceof HTTPException) return c.json({ error: 'forbidden', message: err.message || 'Request refused.' }, err.status)
   console.error('Unhandled API error', err)
   return c.json({ error: 'internal_error', message: 'Something went wrong on the server.' }, 500)
 })

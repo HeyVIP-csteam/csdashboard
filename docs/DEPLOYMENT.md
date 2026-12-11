@@ -36,7 +36,7 @@ Pages project → **Settings → Variables and Secrets** → add as **Secret** f
 | Name | When |
 |---|---|
 | `GOOGLE_SA_KEY` | Phase 3 — Google service account JSON key |
-| `SESSION_SECRET` | Phase 7 — sign-in sessions |
+| `SETUP_CODE` | One-time code to create the first Owner account (can be deleted afterwards) |
 
 Never set `APP_ENV=development` in Cloudflare. Production uses `APP_ENV=production`, where every
 protected API route refuses requests until sign-in (Phase 7) exists.
@@ -59,3 +59,13 @@ npm run dev:worker          # wrangler pages dev dist — app + API + local D1 o
 Analytics pages show **No data yet** until the Google Sheets are connected and synced. Until Phase 7
 there is no sign-in: anyone with the URL can open the pages, and all admin actions (data sources)
 are refused by the API.
+
+## Create the first Owner
+
+1. Pages project → Settings → Variables and Secrets → add `SETUP_CODE` (type **Secret**, Production) with a long random value.
+2. Redeploy (Deployments → latest → Retry deployment) so the secret is picked up.
+3. Open the site. With no users yet it shows **Create the Owner account**: enter the setup code, your name, email and a password.
+4. The setup page closes for good once an account exists. `SETUP_CODE` can then be deleted.
+5. Add other people in **User Management → Add user**; each gets a one-time setup link (valid 7 days) to share privately.
+
+Sessions are random tokens stored hashed in D1 (7 days, HttpOnly cookie). Passwords use PBKDF2-SHA256. Sign-in locks for 15 minutes after 8 failed attempts.

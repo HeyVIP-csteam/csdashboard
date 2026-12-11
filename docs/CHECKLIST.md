@@ -49,8 +49,10 @@
 - [ ] 7 report types, preview, standalone offline HTML, print/PDF, snapshots
 
 ## Phase 7 — Authentication & access control
-- [ ] Email + password login, sessions, Owner / Admin roles (`shared/permissions.ts`) enforced in the API
-- [ ] Permission tests
+- [x] First Owner via one-time `SETUP_CODE`; email + password sign-in; hashed session tokens in D1
+- [x] Owner / Admin roles (`shared/permissions.ts`) enforced in the API; CSRF check; sign-in lockout
+- [x] User Management: add user → one-time setup link (7 days), change role, disable/enable, reset link, remove; last-Owner guard
+- [x] Permission tests (local Pages dev: setup, login, invite, admin 403 on /api/users, lockout, logout)
 
 ## Phase 8 — Testing & deployment
 - [x] Cloudflare Pages project config (wrangler.jsonc, Pages Function for /api, D1 binding, auto schema)
