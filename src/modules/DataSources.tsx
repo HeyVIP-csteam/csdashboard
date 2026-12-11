@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import clsx from 'clsx'
-import { CircleAlert, CircleCheck, CircleDashed, Copy, Database, ExternalLink, KeyRound, Loader2, Lock, Pencil, Plug, Plus, Share2, Trash2, TriangleAlert } from 'lucide-react'
+import { Check, CircleAlert, CircleCheck, CircleDashed, Copy, ExternalLink, Gauge, KeyRound, Loader2, Lock, MessagesSquare, Pencil, Plug, Plus, ShieldAlert, Trash2, TriangleAlert } from 'lucide-react'
 import { SOURCE_KINDS, parseSpreadsheetId, spreadsheetUrl, type DataSource, type DataSourceInput, type SourceKind, type SourceStatus, type ValidationErrors } from '../../shared/sources'
 import { ApiError, detectMode, sourcesClient, type ApiMode, type SetupInfo } from '../lib/sourcesApi'
 import { fmtTimestamp } from '../lib/format'
-import { Badge, Button, Card, EmptyState, Field, PageHeader, inputClass } from '../components/ui/primitives'
+import { Badge, Button, Card, EmptyState, Field, Hint, inputClass } from '../components/ui/primitives'
 import { Modal } from '../components/ui/Modal'
 
 const STATUS: Record<SourceStatus, { label: string; tone: 'neutral' | 'good' | 'warn' | 'bad'; icon: React.ReactNode }> = {
@@ -27,9 +27,9 @@ interface FormState {
 
 const emptyForm = (): FormState => ({ name: '', kind: '', spreadsheet: '', year: String(THIS_YEAR), description: '', enabled: true })
 
-function SourceForm({ initial, onCancel, onSubmit }: { initial?: DataSource; onCancel: () => void; onSubmit: (input: Partial<DataSourceInput>, andTest: boolean) => Promise<ValidationErrors | string | null> }) {
+function SourceForm({ initial, presetKind, onCancel, onSubmit }: { initial?: DataSource; presetKind?: SourceKind; onCancel: () => void; onSubmit: (input: Partial<DataSourceInput>, andTest: boolean) => Promise<ValidationErrors | string | null> }) {
   const [f, setF] = useState<FormState>(() =>
-    initial ? { name: initial.name, kind: initial.kind, spreadsheet: initial.spreadsheetId, year: String(initial.year), description: initial.description, enabled: initial.enabled } : emptyForm(),
+    initial ? { name: initial.name, kind: initial.kind, spreadsheet: initial.spreadsheetId, year: String(initial.year), description: initial.description, enabled: initial.enabled } : { ...emptyForm(), kind: presetKind ?? '', name: presetKind ? `INR ${SOURCE_KINDS[presetKind].label} ${THIS_YEAR}` : '' },
   )
   const [errors, setErrors] = useState<ValidationErrors>({})
   const [formError, setFormError] = useState<string | null>(null)
@@ -59,7 +59,7 @@ function SourceForm({ initial, onCancel, onSubmit }: { initial?: DataSource; onC
 
   return (
     <Modal
-      title={initial ? 'Edit data source' : 'Add data source'}
+      title={initial ? 'Edit sheet' : presetKind ? `Connect ${SOURCE_KINDS[presetKind].label}` : 'Connect sheet'}
       onClose={onCancel}
       footer={
         <>
@@ -170,127 +170,117 @@ function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onCh
   )
 }
 
+function IconButton({ label, onClick, disabled, children, tone }: { label: string; onClick: () => void; disabled?: boolean; children: React.ReactNode; tone?: 'bad' }) {
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      onClick={onClick}
+      disabled={disabled}
+      className={clsx('flex h-8 w-8 items-center justify-center rounded-lg text-ink-3 transition-colors hover:bg-canvas disabled:opacity-40', tone === 'bad' ? 'hover:text-bad' : 'hover:text-ink')}
+    >
+      {children}
+    </button>
+  )
+}
+
 function SourceRow({ s, busy, onTest, onEdit, onToggle, onRemove }: { s: DataSource; busy: boolean; onTest: () => void; onEdit: () => void; onToggle: (v: boolean) => void; onRemove: () => void }) {
   const [confirming, setConfirming] = useState(false)
   const st = STATUS[s.status]
+  const showMessage = s.lastMessage && (s.status === 'error' || s.status === 'warning')
   return (
-    <li className={clsx('flex flex-col gap-3 py-4 lg:flex-row lg:items-start', !s.enabled && 'opacity-60')}>
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[13px] font-semibold text-ink">{s.name}</span>
-          <Badge tone={st.tone} icon={st.icon}>
-            {st.label}
-          </Badge>
-          {!s.enabled && <Badge>Disabled</Badge>}
+    <li className="py-3.5 first:pt-0 last:pb-0">
+      <div className="flex items-start justify-between gap-3">
+        <div className={clsx('min-w-0', !s.enabled && 'opacity-55')}>
+          <div className="flex items-center gap-2">
+            <span className="text-[15px] font-semibold tabular-nums text-ink">{s.year}</span>
+            <Badge tone={st.tone} icon={st.icon}>
+              {st.label}
+            </Badge>
+            {!s.enabled && <Badge>Paused</Badge>}
+          </div>
+          <a href={spreadsheetUrl(s.spreadsheetId)} target="_blank" rel="noopener noreferrer" className="mt-1 flex min-w-0 items-center gap-1 text-xs text-ink-2 hover:text-accent" title={s.spreadsheetId}>
+            <span className="truncate">{s.spreadsheetTitle || s.name}</span>
+            <ExternalLink size={11} className="shrink-0" />
+          </a>
         </div>
-        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-ink-2">
-          <span>{SOURCE_KINDS[s.kind].label}</span>
-          <span className="text-ink-3">·</span>
-          <span>{s.year}</span>
-          {s.spreadsheetTitle && (
-            <>
-              <span className="text-ink-3">·</span>
-              <span className="truncate">“{s.spreadsheetTitle}”</span>
-            </>
-          )}
-        </div>
-        <a href={spreadsheetUrl(s.spreadsheetId)} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex max-w-full items-center gap-1 break-all text-[11px] text-ink-3 hover:text-accent">
-          {s.spreadsheetId} <ExternalLink size={10} className="shrink-0" />
-        </a>
-        {s.lastMessage && <p className={clsx('mt-2 text-xs', s.status === 'error' ? 'text-bad' : s.status === 'warning' ? 'text-warn' : 'text-ink-2')}>{s.lastMessage}</p>}
-        {s.lastTestedAt && <p className="mt-1 text-[11px] text-ink-3">Last tested {fmtTimestamp(s.lastTestedAt)}</p>}
-        {s.description && <p className="mt-1 text-[11px] text-ink-3">{s.description}</p>}
-      </div>
-      <div className="flex shrink-0 flex-wrap items-center gap-2">
-        {confirming ? (
-          <>
-            <span className="text-xs text-ink-2">Remove this source?</span>
-            <Button variant="ghost" onClick={() => setConfirming(false)}>
-              Keep
-            </Button>
-            <Button variant="danger" onClick={onRemove} disabled={busy}>
-              Remove
-            </Button>
-          </>
-        ) : (
-          <>
-            <Toggle checked={s.enabled} onChange={onToggle} label={`${s.enabled ? 'Disable' : 'Enable'} ${s.name}`} disabled={busy} />
-            <Button onClick={onTest} disabled={busy}>
-              {busy ? <Loader2 size={14} className="animate-spin" /> : <Plug size={14} />}
-              {s.status === 'not_tested' ? 'Connect' : 'Test again'}
-            </Button>
-            <Button variant="ghost" onClick={onEdit} aria-label={`Edit ${s.name}`}>
-              <Pencil size={14} />
-            </Button>
-            <Button variant="ghost" onClick={() => setConfirming(true)} aria-label={`Remove ${s.name}`}>
-              <Trash2 size={14} />
-            </Button>
-          </>
+        {!confirming && (
+          <div className="flex shrink-0 items-center gap-0.5">
+            <IconButton label={s.status === 'not_tested' ? 'Connect' : 'Test connection'} onClick={onTest} disabled={busy}>
+              {busy ? <Loader2 size={15} className="animate-spin" /> : <Plug size={15} />}
+            </IconButton>
+            <IconButton label="Edit" onClick={onEdit}>
+              <Pencil size={15} />
+            </IconButton>
+            <IconButton label="Remove" onClick={() => setConfirming(true)} tone="bad">
+              <Trash2 size={15} />
+            </IconButton>
+          </div>
         )}
       </div>
+      {showMessage && <p className={clsx('mt-2 rounded-md px-2.5 py-1.5 text-[11px]', s.status === 'error' ? 'bg-bad-soft text-bad' : 'bg-warn-soft text-warn')}>{s.lastMessage}</p>}
+      {confirming ? (
+        <div className="mt-3 flex items-center justify-end gap-2">
+          <span className="text-xs text-ink-2">Remove this sheet?</span>
+          <Button variant="ghost" onClick={() => setConfirming(false)}>
+            Keep
+          </Button>
+          <Button variant="danger" onClick={onRemove} disabled={busy}>
+            Remove
+          </Button>
+        </div>
+      ) : (
+        <div className="mt-3 flex items-center justify-between border-t border-line pt-2.5">
+          <span className="text-[11px] text-ink-3">{s.lastTestedAt ? `Checked ${fmtTimestamp(s.lastTestedAt)}` : 'Not checked yet'}</span>
+          <label className="flex items-center gap-2 text-[11px] text-ink-2">
+            Sync
+            <Toggle checked={s.enabled} onChange={onToggle} label={`${s.enabled ? 'Pause' : 'Resume'} sync for ${s.name}`} disabled={busy} />
+          </label>
+        </div>
+      )}
     </li>
   )
 }
 
-function SetupCard({ setup, mode }: { setup: SetupInfo | null; mode: ApiMode }) {
+const KIND_ICON: Record<SourceKind, React.ReactNode> = {
+  chat_report: <MessagesSquare size={16} />,
+  skill_report: <Gauge size={16} />,
+  mistake_report: <ShieldAlert size={16} />,
+}
+
+function ServiceAccountBar({ setup, mode }: { setup: SetupInfo | null; mode: ApiMode }) {
   const [copied, setCopied] = useState(false)
   const email = setup?.serviceAccountEmail
+  const ready = mode === 'server' && setup?.serviceAccountConfigured
   return (
-    <Card title="Connection setup">
-      <ol className="grid gap-4 text-xs text-ink-2 md:grid-cols-3">
-        <li className="flex gap-2.5">
-          <KeyRound size={16} className="mt-0.5 shrink-0 text-ink-3" />
-          <div>
-            <strong className="text-ink">1. Service account</strong>
-            {mode === 'browser' ? (
-              <p className="mt-0.5">Not available in preview.</p>
-            ) : setup?.serviceAccountConfigured ? (
-              <p className="mt-0.5 text-good">Ready.</p>
-            ) : (
-              <p className="mt-0.5">Not configured (server secret GOOGLE_SA_KEY).</p>
-            )}
-          </div>
-        </li>
-        <li className="flex gap-2.5">
-          <Share2 size={16} className="mt-0.5 shrink-0 text-ink-3" />
-          <div>
-            <strong className="text-ink">2. Share</strong>
-            {email ? (
-              <>
-                <p className="mt-0.5">Share each sheet with this email as Viewer:</p>
-                <div className="mt-1.5 flex items-center gap-1.5">
-                  <code className="min-w-0 truncate rounded bg-canvas px-1.5 py-0.5 text-[11px] text-ink">{email}</code>
-                  <button
-                    className="rounded p-1 text-ink-3 hover:bg-canvas hover:text-ink"
-                    aria-label="Copy email"
-                    onClick={async () => {
-                      try {
-                        await navigator.clipboard.writeText(email)
-                        setCopied(true)
-                        setTimeout(() => setCopied(false), 1500)
-                      } catch {
-                        /* clipboard blocked */
-                      }
-                    }}
-                  >
-                    <Copy size={12} />
-                  </button>
-                  {copied && <span className="text-[11px] text-good">Copied</span>}
-                </div>
-              </>
-            ) : (
-              <p className="mt-0.5">The service account email appears here once configured.</p>
-            )}
-          </div>
-        </li>
-        <li className="flex gap-2.5">
-          <Plug size={16} className="mt-0.5 shrink-0 text-ink-3" />
-          <div>
-            <strong className="text-ink">3. Add & connect</strong>
-            <p className="mt-0.5">Add a source, then Connect to verify its tabs.</p>
-          </div>
-        </li>
-      </ol>
+    <Card bodyClassName="flex flex-wrap items-center gap-x-4 gap-y-2 !py-3.5">
+      <div className="flex items-center gap-2 text-[13px] font-semibold text-ink">
+        <KeyRound size={15} className="text-ink-3" /> Service account
+        <Hint text="Share each Google Sheet with this email as Viewer. The key is stored as the Cloudflare secret GOOGLE_SA_KEY." />
+      </div>
+      <Badge tone={ready ? 'good' : 'warn'} icon={ready ? <CircleCheck size={12} /> : <TriangleAlert size={12} />}>
+        {ready ? 'Ready' : mode === 'browser' ? 'Preview' : 'Not configured'}
+      </Badge>
+      {email && (
+        <div className="flex min-w-0 items-center gap-1.5 sm:ml-auto">
+          <code className="min-w-0 truncate rounded-md bg-canvas px-2 py-1 text-[11px] text-ink ring-1 ring-line">{email}</code>
+          <IconButton
+            label={copied ? 'Copied' : 'Copy email'}
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(email)
+                setCopied(true)
+                setTimeout(() => setCopied(false), 1500)
+              } catch {
+                /* clipboard blocked */
+              }
+            }}
+          >
+            {copied ? <Check size={14} className="text-good" /> : <Copy size={14} />}
+          </IconButton>
+        </div>
+      )}
     </Card>
   )
 }
@@ -301,9 +291,9 @@ export function DataSourcesPage() {
   const [list, setList] = useState<DataSource[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [needsSignIn, setNeedsSignIn] = useState(false)
-  const [editing, setEditing] = useState<DataSource | 'new' | null>(null)
+  const [editing, setEditing] = useState<DataSource | { kind: SourceKind } | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
-  const [notice, setNotice] = useState<{ tone: 'good' | 'bad' | 'neutral'; text: string } | null>(null)
+  const [notice, setNotice] = useState<{ tone: 'bad'; text: string } | null>(null)
   const client = useMemo(() => (mode ? sourcesClient(mode) : null), [mode])
 
   useEffect(() => {
@@ -336,7 +326,8 @@ export function DataSourcesPage() {
       const { result, source } = await client.test(id)
       replace(source)
       // Errors and warnings are shown on the source row itself; only confirm success up here.
-      setNotice(result.ok ? { tone: 'good', text: result.message } : result.status === 'not_tested' ? { tone: 'neutral', text: result.message } : null)
+      setNotice(null)
+      void result
     } catch (e) {
       setNotice({ tone: 'bad', text: e instanceof Error ? e.message : 'Test failed' })
     } finally {
@@ -347,11 +338,10 @@ export function DataSourcesPage() {
   const submit = async (input: Partial<DataSourceInput>, andTest: boolean): Promise<ValidationErrors | string | null> => {
     if (!client) return 'Not ready'
     try {
-      const saved = editing && editing !== 'new' ? await client.update(editing.id, input) : await client.create(input)
+      const saved = editing && 'id' in editing ? await client.update(editing.id, input) : await client.create(input)
       replace(saved)
       setEditing(null)
-      setNotice({ tone: 'neutral', text: `Saved “${saved.name}”.` })
-      if (andTest) await runTest(saved.id)
+            if (andTest) await runTest(saved.id)
       return null
     } catch (e) {
       if (e instanceof ApiError && e.fieldErrors) return e.fieldErrors
@@ -359,23 +349,39 @@ export function DataSourcesPage() {
     }
   }
 
-  const grouped = useMemo(() => {
-    const years = [...new Set((list ?? []).map((s) => s.year))].sort((a, b) => b - a)
-    return years.map((y) => ({ year: y, items: (list ?? []).filter((s) => s.year === y) }))
+  const byKind = useMemo(() => {
+    const out = {} as Record<SourceKind, DataSource[]>
+    for (const k of Object.keys(SOURCE_KINDS) as SourceKind[]) out[k] = (list ?? []).filter((s) => s.kind === k).sort((a, b) => b.year - a.year)
+    return out
   }, [list])
+
+  const toggle = async (s: DataSource, v: boolean) => {
+    if (!client) return
+    setBusyId(s.id)
+    try {
+      replace(await client.setEnabled(s.id, v))
+    } catch (e) {
+      setNotice({ tone: 'bad', text: e instanceof Error ? e.message : 'Could not update' })
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const remove = async (s: DataSource) => {
+    if (!client) return
+    setBusyId(s.id)
+    try {
+      await client.remove(s.id)
+      setList((prev) => (prev ?? []).filter((x) => x.id !== s.id))
+    } catch (e) {
+      setNotice({ tone: 'bad', text: e instanceof Error ? e.message : 'Could not remove' })
+    } finally {
+      setBusyId(null)
+    }
+  }
 
   return (
     <>
-      <PageHeader
-        actions={
-          !needsSignIn && (
-            <Button variant="primary" onClick={() => setEditing('new')} disabled={!client}>
-              <Plus size={14} /> Add data source
-            </Button>
-          )
-        }
-      />
-
       {mode === 'browser' && (
         <div className="mb-4 rounded-lg border border-warn/25 bg-warn-soft px-4 py-2.5 text-xs text-warn">
           <strong className="font-semibold">Preview mode</strong> — sources are saved in this browser only and cannot connect.
@@ -383,7 +389,7 @@ export function DataSourcesPage() {
       )}
 
       {notice && (
-        <div role="status" className={clsx('mb-4 flex items-start justify-between gap-3 rounded-lg px-4 py-2.5 text-xs', notice.tone === 'good' ? 'bg-good-soft text-good' : notice.tone === 'bad' ? 'bg-bad-soft text-bad' : 'bg-canvas text-ink-2 ring-1 ring-line')}>
+        <div role="status" className="mb-4 flex items-start justify-between gap-3 rounded-lg bg-bad-soft px-4 py-2.5 text-xs text-bad">
           <span>{notice.text}</span>
           <button className="shrink-0 opacity-70 hover:opacity-100" onClick={() => setNotice(null)} aria-label="Dismiss">
             ✕
@@ -391,81 +397,78 @@ export function DataSourcesPage() {
         </div>
       )}
 
-      <Card title="Sources">
-        {needsSignIn ? (
-          <EmptyState icon={<Lock size={22} />} title="Sign-in required">
-            Data sources can be managed once sign-in is enabled.
-          </EmptyState>
-        ) : loadError ? (
+      {needsSignIn ? (
+        <Card>
+          <EmptyState icon={<Lock size={22} />} title="Sign-in required" />
+        </Card>
+      ) : loadError ? (
+        <Card>
           <EmptyState icon={<CircleAlert size={22} />} title="Could not load data sources">
             {loadError}
             <div className="mt-3">
               <Button onClick={refresh}>Try again</Button>
             </div>
           </EmptyState>
-        ) : list === null ? (
-          <div className="flex items-center gap-2 py-8 text-xs text-ink-3">
+        </Card>
+      ) : list === null ? (
+        <Card>
+          <div className="flex items-center gap-2 py-6 text-xs text-ink-3">
             <Loader2 size={14} className="animate-spin" /> Loading…
           </div>
-        ) : list.length === 0 ? (
-          <EmptyState icon={<Database size={22} />} title="No data sources yet">
-            <div className="mt-3">
-              <Button variant="primary" onClick={() => setEditing('new')}>
-                <Plus size={14} /> Add data source
-              </Button>
-            </div>
-          </EmptyState>
-        ) : (
-          <div className="space-y-6">
-            {grouped.map((g) => (
-              <div key={g.year}>
-                <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-3">{g.year}</div>
-                <ul className="divide-y divide-line">
-                  {g.items.map((s) => (
-                    <SourceRow
-                      key={s.id}
-                      s={s}
-                      busy={busyId === s.id}
-                      onTest={() => runTest(s.id)}
-                      onEdit={() => setEditing(s)}
-                      onToggle={async (v) => {
-                        if (!client) return
-                        setBusyId(s.id)
-                        try {
-                          replace(await client.setEnabled(s.id, v))
-                        } catch (e) {
-                          setNotice({ tone: 'bad', text: e instanceof Error ? e.message : 'Could not update' })
-                        } finally {
-                          setBusyId(null)
-                        }
-                      }}
-                      onRemove={async () => {
-                        if (!client) return
-                        setBusyId(s.id)
-                        try {
-                          await client.remove(s.id)
-                          setList((prev) => (prev ?? []).filter((x) => x.id !== s.id))
-                          setNotice({ tone: 'neutral', text: `Removed “${s.name}”.` })
-                        } catch (e) {
-                          setNotice({ tone: 'bad', text: e instanceof Error ? e.message : 'Could not remove' })
-                        } finally {
-                          setBusyId(null)
-                        }
-                      }}
-                    />
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        )}
-      </Card>
+        </Card>
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-3">
+          {(Object.keys(SOURCE_KINDS) as SourceKind[]).map((k) => {
+            const items = byKind[k]
+            return (
+              <Card
+                key={k}
+                className="flex flex-col"
+                bodyClassName="flex flex-1 flex-col"
+                title={
+                  <span className="flex items-center gap-2">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent-soft text-accent">{KIND_ICON[k]}</span>
+                    {SOURCE_KINDS[k].label}
+                  </span>
+                }
+                hint={SOURCE_KINDS[k].description}
+                action={
+                  items.length > 0 ? (
+                    <IconButton label="Add another year" onClick={() => setEditing({ kind: k })}>
+                      <Plus size={15} />
+                    </IconButton>
+                  ) : (
+                    <span className="block h-8" />
+                  )
+                }
+              >
+                <div className="mt-1 flex flex-1 flex-col border-t border-line pt-3.5">
+                  {items.length === 0 ? (
+                    <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-line-strong py-7">
+                      <span className="text-xs text-ink-3">No sheet connected</span>
+                      <Button variant="primary" onClick={() => setEditing({ kind: k })} disabled={!client}>
+                        <Plus size={14} /> Connect sheet
+                      </Button>
+                    </div>
+                  ) : (
+                    <ul className="divide-y divide-line">
+                      {items.map((s) => (
+                        <SourceRow key={s.id} s={s} busy={busyId === s.id} onTest={() => runTest(s.id)} onEdit={() => setEditing(s)} onToggle={(v) => toggle(s, v)} onRemove={() => remove(s)} />
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </Card>
+            )
+          })}
+        </div>
+      )}
 
       <div className="mt-4">
-        <SetupCard setup={setup} mode={mode ?? 'browser'} />
+        <ServiceAccountBar setup={setup} mode={mode ?? 'browser'} />
       </div>
 
-      {editing && <SourceForm initial={editing === 'new' ? undefined : editing} onCancel={() => setEditing(null)} onSubmit={submit} />}
+      {editing && <SourceForm initial={'id' in editing ? editing : undefined} presetKind={'id' in editing ? undefined : editing.kind} onCancel={() => setEditing(null)} onSubmit={submit} />}
     </>
   )
 }
