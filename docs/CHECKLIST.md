@@ -34,7 +34,7 @@
 - [x] Data Sources page: paste link or ID, report type, year, Save & connect, status, inline remove confirm
 - [x] Connection test reads only title + tab names and checks required tabs per report type
 - [x] Parsers for the three existing layouts (`shared/parsers.ts`: month tabs, week blocks, columns found by header text)
-- [x] Data checks reported as data notes: year mismatch, all-zero placeholder days, CSAT entered as %, unknown mistake types
+- [x] Values are read as entered in the sheets; data notes flag CSAT above 100%, year mismatch, unknown mistake types
 - [x] Internal / Outsource team per sheet; team switch on Overview, SLA and QA
 - [x] Verified against the 2026 sheets: Nov CX agent chats 43,449 = sheet total = Skill report total
 

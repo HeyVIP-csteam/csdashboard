@@ -6,8 +6,8 @@
  *
  * Rules shared by all three:
  *  - an empty cell is "no data" (null), never zero
- *  - values that look wrong are fixed only when the fix is unambiguous, and every
- *    fix is reported as a warning so the sheet can be corrected at the source
+ *  - values are read as entered; anything that looks wrong is reported as a data
+ *    note so it can be corrected in the sheet
  */
 import { BRANDS, MISTAKE_TYPES, type AgentWeekly, type DailyVolume, type MistakeType, type QaMistake, type Team as AgentTeam } from './types'
 
@@ -158,7 +158,7 @@ export function parseSkillTab(rows: Rows, year: number, month: number, team: Age
   })
 
   const out: AgentWeekly[] = []
-  let csatFixed = 0
+  let csatAbove = 0
   for (const r of rows.slice(h + 2)) {
     const id = text(r[0])
     if (!id) break
@@ -168,11 +168,9 @@ export function parseSkillTab(rows: Rows, year: number, month: number, team: Age
       const chats = w.fields.chats === undefined ? null : num(r[w.fields.chats])
       if (!chats) continue // no chats that week: nothing to measure
       const get = (k: 'frt' | 'mrt' | 'aht') => (w.fields[k] === undefined ? null : duration(r[w.fields[k]!]))
-      let csat = w.fields.csat === undefined ? null : num(r[w.fields.csat])
-      if (csat !== null && csat > 1 && csat <= 100) {
-        csat = csat / 100 // entered as a percentage (2.6 instead of 0.026)
-        csatFixed++
-      } else if (csat !== null && (csat < 0 || csat > 1)) csat = null
+      // Read exactly as entered in the sheet. A rate above 1 (100%) is noted, not changed.
+      const csat = w.fields.csat === undefined ? null : num(r[w.fields.csat])
+      if (csat !== null && csat > 1) csatAbove++
       out.push({
         month: `${year}-${pad(month)}`,
         weekIndex: w.index,
@@ -189,7 +187,7 @@ export function parseSkillTab(rows: Rows, year: number, month: number, team: Age
       })
     }
   }
-  if (csatFixed) warnings.push(`${label}: ${csatFixed} CSAT value(s) entered as a percentage were divided by 100`)
+  if (csatAbove) warnings.push(`${label}: ${csatAbove} CSAT value(s) above 100% in the sheet`)
   return { rows: out, warnings }
 }
 
