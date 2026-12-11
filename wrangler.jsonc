@@ -12,9 +12,11 @@
     "run_worker_first": ["/api/*"]
   },
   "observability": { "enabled": true },
+  // APP_ENV defaults to production (protected routes fail closed).
+  // Local development overrides it in .dev.vars with APP_ENV=development.
   "vars": {
     "REPORTING_TZ": "Asia/Taipei",
-    "APP_ENV": "development"
+    "APP_ENV": "production"
   },
   // Create with: npx wrangler d1 create cs-dashboard   — then paste the id below.
   "d1_databases": [

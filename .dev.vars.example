@@ -1,4 +1,6 @@
 # Copy to .dev.vars for local development. .dev.vars is git-ignored.
+# Local only: treat requests as Owner (never set this in Cloudflare)
+APP_ENV=development
 # Real values go into Cloudflare with: wrangler secret put <NAME>
 # (Phase 3) Google service account JSON key, as a single line
 GOOGLE_SA_KEY=

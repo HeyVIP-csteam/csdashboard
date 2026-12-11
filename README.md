@@ -42,6 +42,7 @@ npm run build
 - [Data dictionary](docs/DATA_DICTIONARY.md) — which sheet, tab and cells feed each metric
 - [KPI formulas](docs/KPI_FORMULAS.md)
 - [Environment variables & secrets](docs/ENVIRONMENT.md)
+- [Deployment (GitHub → Cloudflare)](docs/DEPLOYMENT.md)
 
 ## Rules
 

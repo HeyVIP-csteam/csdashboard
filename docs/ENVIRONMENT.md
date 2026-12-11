@@ -6,7 +6,7 @@ Nothing secret is ever committed. Secrets are set in Cloudflare with
 | Name | Kind | Phase | Purpose |
 |---|---|---|---|
 | `REPORTING_TZ` | var (wrangler.jsonc) | 2 | `Asia/Taipei` — fixed GMT+8 |
-| `APP_ENV` | var | 2 | `development` / `production` |
+| `APP_ENV` | var | 2 | `production` in wrangler.jsonc; `development` only in local `.dev.vars` |
 | `GOOGLE_SA_KEY` | **secret** | 3 | Google service account JSON key (single line). Read-only access to the sheets |
 | `SESSION_SECRET` | **secret** | 7 | 32+ random bytes for signing session cookies |
 | `DB` | D1 binding | 3 | Configuration, normalised data, sync logs, users, report snapshots |
