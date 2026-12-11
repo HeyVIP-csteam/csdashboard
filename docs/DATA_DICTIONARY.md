@@ -73,7 +73,6 @@ Columns are located **by header text**, not by position, because the order diffe
 - **Conversation volume** comes only from the Weekly & monthly chat report.
 - **Agent metrics** come only from the Skill report. Its weekly chat totals are *not* added to
   daily volume (they describe the same CX agent chats).
-- **QA rate** = QA findings ÷ CX agent-assigned chats (daily report), same dates.
 - Known 2026 differences between the two files' monthly CX agent totals (e.g. Jan 69,948 vs
   71,936) are reported on the data checks page, not silently reconciled.
 

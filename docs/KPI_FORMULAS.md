@@ -13,10 +13,14 @@ All formulas live in `shared/kpi.ts`; the dashboard and the reports use the same
 | FRT / MRT / AHT | Σ(weekly value × weekly chats) ÷ Σ(weekly chats) | weeks with 0 chats or no value are excluded |
 | CSAT (rating rate) | Σ(weekly rate × weekly chats) ÷ Σ(weekly chats) | same weighting |
 | QA mistakes | count of findings | by finding date |
-| QA per 1,000 chats | findings ÷ CX agent-assigned chats × 1000 | same dates |
-| Est. agent time saved | bot-only chats × team AHT ÷ 3600 | labelled as an estimate |
 | % change | (current − previous) ÷ previous | null if previous is 0 or missing |
 | Rate change | (current − previous) × 100, in points | |
+
+## One source per metric
+
+Every metric uses a single source. Metrics that would combine sources (for example a QA rate
+per 1,000 chats, or bot time saved using agent AHT) are deliberately not shown, so daily volume,
+weekly agent metrics and QA findings are never mixed in one number.
 
 ## Periods
 

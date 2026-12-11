@@ -5,7 +5,7 @@ import { eachDay, monthOf } from '../../shared/dates'
 import { categoriesInMonths, sumNullable } from '../../shared/kpi'
 import { useData } from '../state/data'
 import { useFilters } from '../state/filters'
-import { fmtInt, fmtMonth, fmtPct } from '../lib/format'
+import { fmtInt, fmtMonth, fmtMonthProgress, fmtPct } from '../lib/format'
 import { Card, EmptyState, PageHeader } from '../components/ui/primitives'
 import { KpiCard } from '../components/ui/KpiCard'
 import { BarList, TrendChart } from '../components/charts/charts'
@@ -14,7 +14,7 @@ import { DataTable } from '../components/ui/DataTable'
 const CAT_COLORS = ['var(--color-s1)', 'var(--color-s2)', 'var(--color-s3)', 'var(--color-s4)', 'var(--color-s5)']
 
 export function CategoriesPage() {
-  const { dataset } = useData()
+  const { dataset, latestDate } = useData()
   const { range, brands } = useFilters()
   const months = useMemo(() => new Set(eachDay(range).map(monthOf)), [range])
   const brandList = brands.length ? brands : [...BRANDS]
@@ -29,11 +29,11 @@ export function CategoriesPage() {
     const yr = dataset.categories.filter((r) => r.month.startsWith(year) && brandList.includes(r.brand))
     const ms = [...new Set(yr.map((r) => r.month))].sort()
     return ms.map((m) => {
-      const o: Record<string, string | number | null> = { label: fmtMonth(m) }
+      const o: Record<string, string | number | null> = { label: fmtMonthProgress(m, latestDate) }
       for (const cat of CHAT_CATEGORIES) o[cat] = sumNullable(yr.filter((r) => r.month === m && r.category === cat).map((r) => r.count))
       return o
     })
-  }, [dataset.categories, year, brandList])
+  }, [dataset.categories, year, brandList, latestDate])
 
   const brandTable = brandList.map((brand) => {
     const br = rows.filter((r) => r.brand === brand)
@@ -70,7 +70,7 @@ export function CategoriesPage() {
             <Card title="Share by category">
               <BarList items={totals.map((t, i) => ({ label: t.cat, value: t.value, note: t.value && grand ? fmtPct(t.value / grand) : undefined, color: CAT_COLORS[i] }))} format={fmtInt} />
             </Card>
-            <Card className="xl:col-span-2" title={`Categories per month · ${year}`}>
+            <Card className="xl:col-span-2" title={`Categories per month · ${year}`} subtitle="* month still in progress">
               <TrendChart data={monthly} xKey="label" valueFormat={fmtInt} series={CHAT_CATEGORIES.map((cat, i) => ({ key: cat, label: cat, color: CAT_COLORS[i] }))} />
             </Card>
           </div>

@@ -36,6 +36,13 @@ export function fmtMonth(month: string, style: 'short' | 'long' = 'short'): stri
   return new Intl.DateTimeFormat('en-GB', { month: style, year: style === 'long' ? 'numeric' : undefined, timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, 1)))
 }
 
+/** Month label with * when the month is still in progress (latest data before month end). */
+export function fmtMonthProgress(month: string, latestDate: string): string {
+  const [y, m] = month.split('-').map(Number)
+  const end = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10)
+  return latestDate.slice(0, 7) === month && latestDate < end ? `${fmtMonth(month)}*` : fmtMonth(month)
+}
+
 export function fmtTimestamp(iso: string | null): string {
   if (!iso) return NA
   return new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Taipei' }).format(new Date(iso)) + ' GMT+8'

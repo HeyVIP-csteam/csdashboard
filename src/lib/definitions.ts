@@ -10,5 +10,4 @@ export const DEF = {
   aht: 'Average handling time per chat. Weighted by chat count like FRT. Internal CX team only.',
   csat: 'CSAT (customer rating rate): share of chats in which the customer left a rating. Higher means more customers gave feedback. Weighted by chat count.',
   qa: 'Number of QA findings logged in the Mistake report for the selected dates.',
-  qaRate: 'QA findings per 1,000 CX agent-assigned chats (the brand the Internal team handles) over the same dates.',
 } as const

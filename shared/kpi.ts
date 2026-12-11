@@ -129,6 +129,14 @@ export function byMonth(rows: DailyVolume[]): (VolumeTotals & { month: string })
   return [...map.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([month, list]) => ({ month, ...volumeTotals(list) }))
 }
 
+/** Monthly averages per day with data — lets a partial month compare fairly with full months. */
+export function monthlyDailyAverage(rows: DailyVolume[]): { month: string; agent: number | null; bot: number | null; total: number | null; days: number }[] {
+  return byMonth(rows).map((m) => {
+    const per = (v: number | null) => (v !== null && m.daysWithData > 0 ? Math.round(v / m.daysWithData) : null)
+    return { month: m.month, agent: per(m.agent), bot: per(m.bot), total: per(m.total), days: m.daysWithData }
+  })
+}
+
 export function byBrand(rows: DailyVolume[], brands: readonly Brand[]): (VolumeTotals & { brand: Brand })[] {
   return brands.map((brand) => ({ brand, ...volumeTotals(rows.filter((r) => r.brand === brand)) }))
 }
@@ -207,12 +215,6 @@ export function countBy<T, K extends string>(rows: T[], key: (r: T) => K): Map<K
 
 export function mistakesInRange(rows: QaMistake[], range: DateRange): QaMistake[] {
   return rows.filter((r) => inRange(r.date, range))
-}
-
-/** QA errors per 1,000 agent-handled chats. */
-export function mistakesPerThousand(mistakes: number, agentChats: number | null): number | null {
-  if (agentChats === null || agentChats <= 0) return null
-  return (mistakes / agentChats) * 1000
 }
 
 export function categoriesInMonths(rows: CategoryCount[], months: Set<string>): CategoryCount[] {
