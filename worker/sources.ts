@@ -4,7 +4,7 @@
  * enable/disable and remove them. No spreadsheet is hard-coded anywhere.
  */
 import { Hono } from 'hono'
-import { checkTabs, SOURCE_KINDS, validateSourceInput, type ConnectionTestResult, type DataSource, type DataSourceInput, type SourceKind, type SourceStatus } from '../shared/sources'
+import { checkTabs, SOURCE_KINDS, validateSourceInput, type ConnectionTestResult, type DataSource, type DataSourceInput, type SourceKind, type SourceStatus, type Team } from '../shared/sources'
 import { requirePermission } from './auth'
 import type { AppEnv } from './env'
 import { GoogleApiError, GoogleConfigError, getSpreadsheetMeta, serviceAccountEmail } from './google'
@@ -13,6 +13,7 @@ interface Row {
   id: string
   name: string
   kind: SourceKind
+  team: Team
   spreadsheet_id: string
   year: number
   description: string
@@ -30,6 +31,7 @@ const toSource = (r: Row): DataSource => ({
   id: r.id,
   name: r.name,
   kind: r.kind,
+  team: r.team ?? 'all',
   spreadsheetId: r.spreadsheet_id,
   year: r.year,
   description: r.description,
@@ -78,10 +80,10 @@ sources.post('/', requirePermission('manageSources'), async (c) => {
   const id = crypto.randomUUID()
   try {
     await c.env.DB.prepare(
-      `INSERT INTO data_sources (id, name, kind, spreadsheet_id, year, description, enabled, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'not_tested', ?, ?)`,
+      `INSERT INTO data_sources (id, name, kind, team, spreadsheet_id, year, description, enabled, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'not_tested', ?, ?)`,
     )
-      .bind(id, v.value.name, v.value.kind, v.value.spreadsheetId, v.value.year, v.value.description ?? '', v.value.enabled ? 1 : 0, now, now)
+      .bind(id, v.value.name, v.value.kind, v.value.team ?? 'all', v.value.spreadsheetId, v.value.year, v.value.description ?? '', v.value.enabled ? 1 : 0, now, now)
       .run()
   } catch (e) {
     if (isUniqueViolation(e)) return c.json(DUPLICATE, 409)
@@ -101,13 +103,13 @@ sources.put('/:id', requirePermission('manageSources'), async (c) => {
   const changedTarget = existing.spreadsheet_id !== v.value.spreadsheetId || existing.kind !== v.value.kind || existing.year !== v.value.year
   try {
     await c.env.DB.prepare(
-      `UPDATE data_sources SET name = ?, kind = ?, spreadsheet_id = ?, year = ?, description = ?, enabled = ?,
+      `UPDATE data_sources SET name = ?, kind = ?, team = ?, spreadsheet_id = ?, year = ?, description = ?, enabled = ?,
          status = CASE WHEN ? THEN 'not_tested' ELSE status END,
          spreadsheet_title = CASE WHEN ? THEN NULL ELSE spreadsheet_title END,
          last_message = CASE WHEN ? THEN NULL ELSE last_message END,
          updated_at = ? WHERE id = ?`,
     )
-      .bind(v.value.name, v.value.kind, v.value.spreadsheetId, v.value.year, v.value.description ?? '', v.value.enabled ? 1 : 0, changedTarget ? 1 : 0, changedTarget ? 1 : 0, changedTarget ? 1 : 0, new Date().toISOString(), id)
+      .bind(v.value.name, v.value.kind, v.value.team ?? 'all', v.value.spreadsheetId, v.value.year, v.value.description ?? '', v.value.enabled ? 1 : 0, changedTarget ? 1 : 0, changedTarget ? 1 : 0, changedTarget ? 1 : 0, new Date().toISOString(), id)
       .run()
   } catch (e) {
     if (isUniqueViolation(e)) return c.json(DUPLICATE, 409)

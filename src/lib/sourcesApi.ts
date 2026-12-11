@@ -82,6 +82,7 @@ function localUpsert(input: Partial<DataSourceInput>, id?: string): DataSource {
     id: id ?? crypto.randomUUID(),
     name: v.value.name,
     kind: v.value.kind,
+    team: v.value.team ?? 'all',
     spreadsheetId: v.value.spreadsheetId,
     year: v.value.year,
     description: v.value.description ?? '',

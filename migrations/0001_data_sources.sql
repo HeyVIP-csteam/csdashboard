@@ -3,6 +3,7 @@ CREATE TABLE IF NOT EXISTS data_sources (
   id                TEXT PRIMARY KEY,
   name              TEXT NOT NULL,
   kind              TEXT NOT NULL CHECK (kind IN ('chat_report', 'skill_report', 'mistake_report')),
+  team              TEXT NOT NULL DEFAULT 'all',
   spreadsheet_id    TEXT NOT NULL,
   year              INTEGER NOT NULL,
   description       TEXT NOT NULL DEFAULT '',

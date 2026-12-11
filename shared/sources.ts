@@ -45,12 +45,20 @@ export const SOURCE_KINDS: Record<SourceKind, SourceKindDef> = {
   },
 }
 
+export type Team = 'all' | 'internal' | 'outsource'
+
+export const TEAMS: Record<Team, string> = { all: 'All teams', internal: 'Internal', outsource: 'Outsource' }
+
+export const isTeam = (v: unknown): v is Team => v === 'all' || v === 'internal' || v === 'outsource'
+
 export type SourceStatus = 'not_tested' | 'connected' | 'warning' | 'error'
 
 export interface DataSource {
   id: string
   name: string
   kind: SourceKind
+  /** Which team the sheet covers. Chat reports are shared ('all'). */
+  team: Team
   spreadsheetId: string
   /** Calendar year the spreadsheet covers, e.g. 2026. Month tabs are read as this year. */
   year: number
@@ -69,6 +77,7 @@ export interface DataSource {
 export interface DataSourceInput {
   name: string
   kind: SourceKind
+  team?: Team
   spreadsheet: string // link or bare ID
   year: number
   description?: string
@@ -123,11 +132,13 @@ export function validateSourceInput(input: Partial<DataSourceInput>): { ok: true
   if (!spreadsheetId) errors.spreadsheet = 'Paste the Google Sheets link or its ID'
   const year = Number(input.year)
   if (!Number.isInteger(year) || year < 2020 || year > 2100) errors.year = 'Enter a year such as 2026'
+  const team = input.team ?? 'all'
+  if (!isTeam(team)) errors.team = 'Choose Internal, Outsource or All teams'
   const description = (input.description ?? '').trim()
   if (description.length > 500) errors.description = 'Keep the description under 500 characters'
   if (Object.keys(errors).length) return { ok: false, errors }
   return {
     ok: true,
-    value: { name, kind: input.kind as SourceKind, spreadsheet: input.spreadsheet as string, spreadsheetId: spreadsheetId as string, year, description, enabled: input.enabled ?? true },
+    value: { name, kind: input.kind as SourceKind, team: team as Team, spreadsheet: input.spreadsheet as string, spreadsheetId: spreadsheetId as string, year, description, enabled: input.enabled ?? true },
   }
 }

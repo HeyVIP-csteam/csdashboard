@@ -37,6 +37,8 @@
   --color-good-soft: #e7f6ea;
   --color-warn: #b7791f;
   --color-warn-soft: #fdf4e3;
+  --color-orange: #b5480c;
+  --color-orange-soft: #fdeee3;
   --color-bad: #dc3c3d;
   --color-bad-soft: #fdecec;
 
@@ -70,6 +72,8 @@
   --color-good-soft: rgba(60, 195, 86, 0.14);
   --color-warn: #e8ad45;
   --color-warn-soft: rgba(232, 173, 69, 0.14);
+  --color-orange: #f0965a;
+  --color-orange-soft: rgba(240, 150, 90, 0.15);
   --color-bad: #f06a6a;
   --color-bad-soft: rgba(240, 106, 106, 0.14);
   --color-navy-900: #080d1a;

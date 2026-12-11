@@ -9,6 +9,7 @@ const STATEMENTS = [
     id                TEXT PRIMARY KEY,
     name              TEXT NOT NULL,
     kind              TEXT NOT NULL CHECK (kind IN ('chat_report', 'skill_report', 'mistake_report')),
+    team              TEXT NOT NULL DEFAULT 'all',
     spreadsheet_id    TEXT NOT NULL,
     year              INTEGER NOT NULL,
     description       TEXT NOT NULL DEFAULT '',
@@ -54,13 +55,29 @@ const STATEMENTS = [
   )`,
 ]
 
+/** Columns added after a table was first created (CREATE IF NOT EXISTS never changes an existing table). */
+const ADDED_COLUMNS: { table: string; column: string; ddl: string }[] = [{ table: 'data_sources', column: 'team', ddl: "ALTER TABLE data_sources ADD COLUMN team TEXT NOT NULL DEFAULT 'all'" }]
+
+async function upgrade(db: D1Database): Promise<void> {
+  for (const c of ADDED_COLUMNS) {
+    const { results } = await db.prepare(`PRAGMA table_info(${c.table})`).all<{ name: string }>()
+    if (!results.some((r) => r.name === c.column)) {
+      try {
+        await db.prepare(c.ddl).run()
+      } catch (e) {
+        if (!/duplicate column/i.test(String(e))) throw e // another isolate added it first
+      }
+    }
+  }
+}
+
 let ready: Promise<void> | null = null
 
 export function ensureSchema(db: D1Database): Promise<void> {
   if (!ready) {
     ready = db
       .batch(STATEMENTS.map((sql) => db.prepare(sql)))
-      .then(() => undefined)
+      .then(() => upgrade(db))
       .catch((e) => {
         ready = null // retry on the next request
         throw e

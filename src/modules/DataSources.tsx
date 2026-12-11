@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import clsx from "clsx";
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import clsx from 'clsx'
 import {
   Check,
   CircleAlert,
@@ -12,6 +12,7 @@ import {
   Loader2,
   Lock,
   MessagesSquare,
+  Pencil,
   Plug,
   Plus,
   Save,
@@ -19,79 +20,60 @@ import {
   Trash2,
   TriangleAlert,
   X,
-} from "lucide-react";
-import {
-  SOURCE_KINDS,
-  parseSpreadsheetId,
-  spreadsheetUrl,
-  type DataSource,
-  type SourceKind,
-  type SourceStatus,
-} from "../../shared/sources";
-import {
-  ApiError,
-  detectMode,
-  sourcesClient,
-  type ApiMode,
-  type SetupInfo,
-} from "../lib/sourcesApi";
-import { fmtTimestamp } from "../lib/format";
-import {
-  Badge,
-  Button,
-  Card,
-  EmptyState,
-  Hint,
-  inputClass,
-} from "../components/ui/primitives";
+} from 'lucide-react'
+import { SOURCE_KINDS, TEAMS, spreadsheetUrl, type DataSource, type SourceKind, type SourceStatus, type Team } from '../../shared/sources'
+import { ApiError, detectMode, sourcesClient, type ApiMode, type SetupInfo } from '../lib/sourcesApi'
+import { fmtTimestamp } from '../lib/format'
+import { Badge, Button, Card, EmptyState, Hint, PageHeader, Segmented, inputClass } from '../components/ui/primitives'
 
 const STATUS: Record<
   SourceStatus,
   {
-    label: string;
-    tone: "neutral" | "good" | "warn" | "bad";
-    icon: React.ReactNode;
+    label: string
+    tone: 'neutral' | 'good' | 'warn' | 'bad'
+    icon: React.ReactNode
   }
 > = {
   not_tested: {
-    label: "Not checked",
-    tone: "neutral",
+    label: 'Not checked',
+    tone: 'neutral',
     icon: <CircleDashed size={12} />,
   },
   connected: {
-    label: "Connected",
-    tone: "good",
+    label: 'Connected',
+    tone: 'good',
     icon: <CircleCheck size={12} />,
   },
   warning: {
-    label: "Check tabs",
-    tone: "warn",
+    label: 'Check tabs',
+    tone: 'warn',
     icon: <TriangleAlert size={12} />,
   },
-  error: { label: "Failed", tone: "bad", icon: <CircleAlert size={12} /> },
-};
+  error: { label: 'Failed', tone: 'bad', icon: <CircleAlert size={12} /> },
+}
 
-const THIS_YEAR = new Date().getFullYear();
+const THIS_YEAR = new Date().getFullYear()
 
 const KIND_ICON: Record<SourceKind, React.ReactNode> = {
-  chat_report: <MessagesSquare size={16} />,
-  skill_report: <Gauge size={16} />,
-  mistake_report: <ShieldAlert size={16} />,
-};
+  chat_report: <MessagesSquare size={19} />,
+  skill_report: <Gauge size={19} />,
+  mistake_report: <ShieldAlert size={19} />,
+}
 
-type Client = ReturnType<typeof sourcesClient>;
+const TEAM_TINT: Record<Team, string> = {
+  all: 'bg-accent-soft text-accent',
+  internal: 'bg-accent-soft text-accent',
+  outsource: 'bg-orange-soft text-orange',
+}
+const TEAM_PILL: Record<Team, string> = {
+  all: 'bg-canvas text-ink-2 ring-1 ring-line',
+  internal: 'bg-accent-soft text-accent',
+  outsource: 'bg-orange-soft text-orange',
+}
 
-function Toggle({
-  checked,
-  onChange,
-  label,
-  disabled,
-}: {
-  checked: boolean;
-  onChange: (v: boolean) => void;
-  label: string;
-  disabled?: boolean;
-}) {
+type Client = ReturnType<typeof sourcesClient>
+
+function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return (
     <button
       role="switch"
@@ -99,34 +81,14 @@ function Toggle({
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={clsx(
-        "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-50",
-        checked ? "bg-good" : "bg-line-strong",
-      )}
+      className={clsx('relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-50', checked ? 'bg-good' : 'bg-line-strong')}
     >
-      <span
-        className={clsx(
-          "inline-block h-4 w-4 rounded-full bg-white shadow transition-transform",
-          checked ? "translate-x-4.5" : "translate-x-0.5",
-        )}
-      />
+      <span className={clsx('inline-block h-4 w-4 rounded-full bg-white shadow transition-transform', checked ? 'translate-x-4.5' : 'translate-x-0.5')} />
     </button>
-  );
+  )
 }
 
-function IconButton({
-  label,
-  onClick,
-  disabled,
-  children,
-  tone,
-}: {
-  label: string;
-  onClick: () => void;
-  disabled?: boolean;
-  children: React.ReactNode;
-  tone?: "bad";
-}) {
+function IconButton({ label, onClick, disabled, children, tone }: { label: string; onClick: () => void; disabled?: boolean; children: React.ReactNode; tone?: 'bad' }) {
   return (
     <button
       type="button"
@@ -134,472 +96,437 @@ function IconButton({
       aria-label={label}
       onClick={onClick}
       disabled={disabled}
-      className={clsx(
-        "flex h-8 w-8 items-center justify-center rounded-lg text-ink-3 transition-colors hover:bg-canvas disabled:opacity-40",
-        tone === "bad" ? "hover:text-bad" : "hover:text-ink",
-      )}
+      className={clsx('flex h-8 w-8 items-center justify-center rounded-lg text-ink-3 transition-colors hover:bg-canvas disabled:opacity-40', tone === 'bad' ? 'hover:text-bad' : 'hover:text-ink')}
     >
       {children}
     </button>
-  );
+  )
 }
 
-/** One sheet link: year on the left, the link in a wide box, Save on the right. A row without `source` adds a new link. */
-function LinkRow({
-  kind,
-  source,
-  client,
-  onSaved,
-  onRemoved,
-  onCancel,
-}: {
-  kind: SourceKind;
-  source?: DataSource;
-  client: Client | null;
-  onSaved: (s: DataSource) => void;
-  onRemoved?: () => void;
-  onCancel?: () => void;
-}) {
-  const initialLink = source ? spreadsheetUrl(source.spreadsheetId) : "";
-  const [link, setLink] = useState(initialLink);
-  const [year, setYear] = useState(String(source?.year ?? THIS_YEAR));
-  const [busy, setBusy] = useState<
-    "save" | "test" | "toggle" | "remove" | null
-  >(null);
-  const [error, setError] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState(false);
-  const dirty =
-    !source ||
-    parseSpreadsheetId(link) !== source.spreadsheetId ||
-    Number(year) !== source.year;
-  const st = source ? STATUS[source.status] : null;
-
-  const test = async (id: string) => {
-    if (!client) return;
-    const { source: s } = await client.test(id);
-    onSaved(s);
-  };
-
-  const save = async () => {
-    if (!client) return;
-    setBusy("save");
-    setError(null);
-    try {
-      const input = {
-        name: `INR ${SOURCE_KINDS[kind].label} ${year}`,
-        kind,
-        spreadsheet: link,
-        year: Number(year),
-        description: source?.description ?? "",
-        enabled: source?.enabled ?? true,
-      };
-      const saved = source
-        ? await client.update(source.id, input)
-        : await client.create(input);
-      onSaved(saved);
-      await test(saved.id);
-    } catch (e) {
-      if (e instanceof ApiError && e.fieldErrors)
-        setError(Object.values(e.fieldErrors)[0] ?? e.message);
-      else setError(e instanceof Error ? e.message : "Could not save");
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const run = async (
-    what: "test" | "toggle" | "remove",
-    fn: () => Promise<void>,
-  ) => {
-    setBusy(what);
-    setError(null);
-    try {
-      await fn();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Action failed");
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const message =
-    error ??
-    (source && (source.status === "error" || source.status === "warning")
-      ? source.lastMessage
-      : null);
-
-  return (
-    <div className="border-t border-line px-5 py-3.5">
-      <div className="flex flex-col gap-3 md:flex-row md:items-center">
-        <div className="flex w-40 shrink-0 items-center gap-2.5">
-          {source ? (
-            <>
-              <span
-                className={clsx(
-                  "h-2.5 w-2.5 shrink-0 rounded-full",
-                  source.status === "connected"
-                    ? "bg-good"
-                    : source.status === "error"
-                      ? "bg-bad"
-                      : source.status === "warning"
-                        ? "bg-warn"
-                        : "bg-line-strong",
-                )}
-              />
-              <div className="min-w-0">
-                <div className="text-[13px] font-semibold text-ink">
-                  {source.year}
-                </div>
-                {source.spreadsheetTitle && (
-                  <a
-                    href={spreadsheetUrl(source.spreadsheetId)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-1 text-[11px] text-ink-3 hover:text-accent"
-                    title={source.spreadsheetTitle}
-                  >
-                    <span className="truncate">{source.spreadsheetTitle}</span>
-                    <ExternalLink size={10} className="shrink-0" />
-                  </a>
-                )}
-              </div>
-            </>
-          ) : (
-            <label className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wide text-ink-3">
-              Year
-              <input
-                type="number"
-                min={2020}
-                max={2100}
-                value={year}
-                onChange={(e) => setYear(e.target.value)}
-                className={clsx(
-                  inputClass,
-                  "h-9 w-20 text-[13px] font-semibold normal-case tracking-normal",
-                )}
-                aria-label="Year"
-              />
-            </label>
-          )}
-        </div>
-
-        <input
-          value={link}
-          onChange={(e) => setLink(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && dirty && link && save()}
-          placeholder="https://docs.google.com/spreadsheets/d/…/edit"
-          spellCheck={false}
-          autoComplete="off"
-          aria-label={`${SOURCE_KINDS[kind].label} link`}
-          className={clsx(
-            inputClass,
-            "h-9 min-w-0 flex-1 text-[13px]",
-            error && "border-bad",
-          )}
-        />
-
-        <div className="flex shrink-0 items-center gap-2">
-          <span className="hidden w-28 xl:block">
-            {st && !dirty && (
-              <Badge tone={st.tone} icon={st.icon}>
-                {st.label}
-              </Badge>
-            )}
-          </span>
-          {confirming ? (
-            <>
-              <span className="text-xs text-ink-2">Remove?</span>
-              <Button variant="ghost" onClick={() => setConfirming(false)}>
-                Keep
-              </Button>
-              <Button
-                variant="danger"
-                disabled={busy !== null}
-                onClick={() =>
-                  source &&
-                  client &&
-                  run("remove", async () => {
-                    await client.remove(source.id);
-                    onRemoved?.();
-                  })
-                }
-              >
-                Remove
-              </Button>
-            </>
-          ) : (
-            <>
-              {dirty ? (
-                <Button
-                  variant="primary"
-                  className="w-24 justify-center"
-                  onClick={save}
-                  disabled={busy !== null || !link.trim() || !client}
-                >
-                  {busy === "save" ? (
-                    <Loader2 size={14} className="animate-spin" />
-                  ) : (
-                    <Save size={14} />
-                  )}{" "}
-                  Save
-                </Button>
-              ) : (
-                <Button
-                  className="w-24 justify-center"
-                  onClick={() => source && run("test", () => test(source.id))}
-                  disabled={busy !== null || !client}
-                >
-                  {busy === "test" ? (
-                    <Loader2 size={14} className="animate-spin" />
-                  ) : (
-                    <Plug size={14} />
-                  )}{" "}
-                  Test
-                </Button>
-              )}
-              <span className="flex w-[7.5rem] items-center justify-end gap-0.5">
-                {source ? (
-                  <>
-                    {dirty && (
-                      <IconButton
-                        label="Undo changes"
-                        onClick={() => {
-                          setLink(initialLink);
-                          setYear(String(source.year));
-                          setError(null);
-                        }}
-                      >
-                        <X size={15} />
-                      </IconButton>
-                    )}
-                    <span
-                      className="mx-1 flex items-center"
-                      title={
-                        source.enabled ? "Included in sync" : "Sync paused"
-                      }
-                    >
-                      <Toggle
-                        checked={source.enabled}
-                        onChange={(v) =>
-                          client &&
-                          run("toggle", async () =>
-                            onSaved(await client.setEnabled(source.id, v)),
-                          )
-                        }
-                        label={`${source.enabled ? "Pause" : "Resume"} sync`}
-                        disabled={busy !== null}
-                      />
-                    </span>
-                    <IconButton
-                      label="Remove"
-                      tone="bad"
-                      onClick={() => setConfirming(true)}
-                    >
-                      <Trash2 size={15} />
-                    </IconButton>
-                  </>
-                ) : (
-                  onCancel && (
-                    <IconButton label="Cancel" onClick={onCancel}>
-                      <X size={15} />
-                    </IconButton>
-                  )
-                )}
-              </span>
-            </>
-          )}
-        </div>
-      </div>
-      {(message || (source && source.lastTestedAt && !dirty)) && (
-        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 md:pl-[10.75rem]">
-          {message && (
-            <span
-              className={clsx(
-                "text-[11px]",
-                error || source?.status === "error" ? "text-bad" : "text-warn",
-              )}
-            >
-              {message}
-            </span>
-          )}
-          {source?.lastTestedAt && !dirty && (
-            <span className="text-[11px] text-ink-3">
-              Checked {fmtTimestamp(source.lastTestedAt)}
-            </span>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function KindSection({
-  kind,
-  items,
-  client,
-  onSaved,
-  onRemoved,
-}: {
-  kind: SourceKind;
-  items: DataSource[];
-  client: Client | null;
-  onSaved: (s: DataSource) => void;
-  onRemoved: (id: string) => void;
-}) {
-  const [adding, setAdding] = useState(false);
-  const showDraft = items.length === 0 || adding;
-  return (
-    <section className="overflow-hidden rounded-xl border border-line bg-surface shadow-card">
-      <header className="flex items-center justify-between gap-3 px-5 py-3.5">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent-soft text-accent">
-            {KIND_ICON[kind]}
-          </span>
-          <h3 className="text-[14px] font-semibold text-ink">
-            {SOURCE_KINDS[kind].label}
-          </h3>
-          <Hint text={SOURCE_KINDS[kind].description} />
-        </div>
-        <div className="flex items-center gap-3">
-          <span className="hidden text-xs text-ink-3 sm:inline">
-            {items.length} {items.length === 1 ? "sheet" : "sheets"}
-          </span>
-          {items.length > 0 && !adding && (
-            <Button
-              variant="ghost"
-              onClick={() => setAdding(true)}
-              disabled={!client}
-            >
-              <Plus size={14} /> Add year
-            </Button>
-          )}
-        </div>
-      </header>
-      {items.map((s) => (
-        <LinkRow
-          key={s.id}
-          kind={kind}
-          source={s}
-          client={client}
-          onSaved={onSaved}
-          onRemoved={() => onRemoved(s.id)}
-        />
-      ))}
-      {showDraft && (
-        <LinkRow
-          key={`draft-${items.length}`}
-          kind={kind}
-          client={client}
-          onSaved={(s) => {
-            onSaved(s);
-            setAdding(false);
-          }}
-          onCancel={items.length > 0 ? () => setAdding(false) : undefined}
-        />
-      )}
-    </section>
-  );
-}
-
-function ServiceAccountBar({
-  setup,
-  mode,
-}: {
-  setup: SetupInfo | null;
-  mode: ApiMode;
-}) {
-  const [copied, setCopied] = useState(false);
-  const email = setup?.serviceAccountEmail;
-  const ready = mode === "server" && setup?.serviceAccountConfigured;
+function ServiceAccountBar({ setup, mode }: { setup: SetupInfo | null; mode: ApiMode }) {
+  const [copied, setCopied] = useState(false)
+  const email = setup?.serviceAccountEmail
+  const ready = mode === 'server' && setup?.serviceAccountConfigured
   return (
     <Card bodyClassName="flex flex-wrap items-center gap-x-4 gap-y-2 !py-3.5">
       <div className="flex items-center gap-2 text-[13px] font-semibold text-ink">
         <KeyRound size={15} className="text-ink-3" /> Service account
         <Hint text="Share each Google Sheet with this email as Viewer. The key is stored as the Cloudflare secret GOOGLE_SA_KEY." />
       </div>
-      <Badge
-        tone={ready ? "good" : "warn"}
-        icon={ready ? <CircleCheck size={12} /> : <TriangleAlert size={12} />}
-      >
-        {ready ? "Ready" : mode === "browser" ? "Preview" : "Not configured"}
+      <Badge tone={ready ? 'good' : 'warn'} icon={ready ? <CircleCheck size={12} /> : <TriangleAlert size={12} />}>
+        {ready ? 'Ready' : mode === 'browser' ? 'Preview' : 'Not configured'}
       </Badge>
       {email && (
         <div className="flex min-w-0 items-center gap-1.5 sm:ml-auto">
-          <code className="min-w-0 truncate rounded-md bg-canvas px-2 py-1 text-[11px] text-ink ring-1 ring-line">
-            {email}
-          </code>
+          <code className="min-w-0 truncate rounded-md bg-canvas px-2 py-1 text-[11px] text-ink ring-1 ring-line">{email}</code>
           <IconButton
-            label={copied ? "Copied" : "Copy email"}
+            label={copied ? 'Copied' : 'Copy email'}
             onClick={async () => {
               try {
-                await navigator.clipboard.writeText(email);
-                setCopied(true);
-                setTimeout(() => setCopied(false), 1500);
+                await navigator.clipboard.writeText(email)
+                setCopied(true)
+                setTimeout(() => setCopied(false), 1500)
               } catch {
                 /* clipboard blocked */
               }
             }}
           >
-            {copied ? (
-              <Check size={14} className="text-good" />
-            ) : (
-              <Copy size={14} />
-            )}
+            {copied ? <Check size={14} className="text-good" /> : <Copy size={14} />}
           </IconButton>
         </div>
       )}
     </Card>
-  );
+  )
+}
+
+/** Icon tile for a report, tinted by team. */
+function KindIcon({ kind, team }: { kind: SourceKind; team: Team }) {
+  return <span className={clsx('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', TEAM_TINT[team])}>{KIND_ICON[kind]}</span>
+}
+
+function TeamPill({ team }: { team: Team }) {
+  return <span className={clsx('rounded-full px-2 py-0.5 text-[11px] font-semibold', TEAM_PILL[team])}>{TEAMS[team]}</span>
+}
+
+const nameFor = (kind: SourceKind, team: Team, year: number) => `INR ${SOURCE_KINDS[kind].label}${team === 'all' ? '' : ` ${TEAMS[team]}`} ${year}`
+
+const cardClass = 'flex flex-col gap-3.5 rounded-2xl border border-line bg-surface p-5 shadow-card'
+
+function SourceCard({ s, client, onSaved, onRemoved }: { s: DataSource; client: Client | null; onSaved: (s: DataSource) => void; onRemoved: () => void }) {
+  const team = s.team ?? 'all'
+  const st = STATUS[s.status]
+  const [editing, setEditing] = useState(false)
+  const [link, setLink] = useState('')
+  const [busy, setBusy] = useState<'save' | 'test' | 'toggle' | 'remove' | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [confirming, setConfirming] = useState(false)
+
+  const run = async (what: NonNullable<typeof busy>, fn: () => Promise<void>) => {
+    setBusy(what)
+    setError(null)
+    try {
+      await fn()
+    } catch (e) {
+      if (e instanceof ApiError && e.fieldErrors) setError(Object.values(e.fieldErrors)[0] ?? e.message)
+      else setError(e instanceof Error ? e.message : 'Action failed')
+    } finally {
+      setBusy(null)
+    }
+  }
+  const test = async () => {
+    if (!client) return
+    onSaved((await client.test(s.id)).source)
+  }
+  const saveLink = () =>
+    run('save', async () => {
+      if (!client) return
+      const saved = await client.update(s.id, {
+        name: s.name,
+        kind: s.kind,
+        team,
+        spreadsheet: link,
+        year: s.year,
+        description: s.description,
+        enabled: s.enabled,
+      })
+      onSaved(saved)
+      setEditing(false)
+      await test()
+    })
+
+  const message = error ?? (s.status === 'error' || s.status === 'warning' ? s.lastMessage : null)
+
+  return (
+    <div className={clsx(cardClass, !s.enabled && 'opacity-70')}>
+      <div className="flex items-start justify-between gap-3">
+        <KindIcon kind={s.kind} team={team} />
+        <div className="flex items-center gap-1.5">
+          {!s.enabled && <Badge>Paused</Badge>}
+          <Badge tone={st.tone} icon={st.icon}>
+            {st.label}
+          </Badge>
+        </div>
+      </div>
+
+      <div>
+        <div className="text-[15px] font-semibold text-ink">{SOURCE_KINDS[s.kind].label}</div>
+        <div className="mt-1.5 flex items-center gap-2">
+          <TeamPill team={team} />
+          <span className="text-xs font-medium text-ink-2">{s.year}</span>
+        </div>
+      </div>
+
+      {editing ? (
+        <div className="space-y-2">
+          <input
+            autoFocus
+            value={link}
+            onChange={(e) => setLink(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && link.trim() && saveLink()}
+            placeholder="https://docs.google.com/spreadsheets/d/…"
+            aria-label="Google Sheet link"
+            spellCheck={false}
+            className={clsx(inputClass, 'h-9 text-[13px]', error && 'border-bad')}
+          />
+          {error && <p className="text-[11px] text-bad">{error}</p>}
+        </div>
+      ) : (
+        <div className="rounded-lg bg-canvas px-3 py-2.5 text-xs">
+          <a
+            href={spreadsheetUrl(s.spreadsheetId)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex min-w-0 items-center gap-1 font-medium text-accent hover:underline"
+            title={s.spreadsheetId}
+          >
+            <span className="truncate">{s.spreadsheetTitle || 'Open sheet'}</span>
+            <ExternalLink size={11} className="shrink-0" />
+          </a>
+          {message ? (
+            <p className={clsx('mt-1', error || s.status === 'error' ? 'text-bad' : 'text-warn')}>{message}</p>
+          ) : (
+            <p className="mt-1 text-ink-2">{s.lastTestedAt ? `Checked ${fmtTimestamp(s.lastTestedAt)}` : 'Not checked yet'}</p>
+          )}
+        </div>
+      )}
+
+      <div className="mt-auto flex items-center gap-2">
+        {confirming ? (
+          <>
+            <span className="flex-1 text-xs text-ink-2">Remove this sheet?</span>
+            <Button variant="ghost" onClick={() => setConfirming(false)}>
+              Keep
+            </Button>
+            <Button
+              variant="danger"
+              disabled={busy !== null}
+              onClick={() =>
+                run('remove', async () => {
+                  if (client) {
+                    await client.remove(s.id)
+                    onRemoved()
+                  }
+                })
+              }
+            >
+              Remove
+            </Button>
+          </>
+        ) : editing ? (
+          <>
+            <Button variant="primary" className="flex-1 justify-center whitespace-nowrap" onClick={saveLink} disabled={busy !== null || !link.trim() || !client}>
+              {busy === 'save' ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Save & connect
+            </Button>
+            <Button
+              className="flex-1 justify-center whitespace-nowrap"
+              onClick={() => {
+                setEditing(false)
+                setError(null)
+              }}
+            >
+              Cancel
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button className="flex-1 justify-center whitespace-nowrap" onClick={() => run('test', test)} disabled={busy !== null || !client}>
+              {busy === 'test' ? <Loader2 size={14} className="animate-spin" /> : <Plug size={14} />} Test
+            </Button>
+            <Button
+              className="flex-1 justify-center whitespace-nowrap"
+              onClick={() => {
+                setLink(spreadsheetUrl(s.spreadsheetId))
+                setEditing(true)
+              }}
+              disabled={!client}
+            >
+              <Pencil size={14} /> Change link
+            </Button>
+            <span className="ml-1 flex items-center" title={s.enabled ? 'Included in sync' : 'Sync paused'}>
+              <Toggle
+                checked={s.enabled}
+                onChange={(v) =>
+                  run('toggle', async () => {
+                    if (client) onSaved(await client.setEnabled(s.id, v))
+                  })
+                }
+                label={`${s.enabled ? 'Pause' : 'Resume'} sync`}
+                disabled={busy !== null}
+              />
+            </span>
+            <IconButton label="Remove" tone="bad" onClick={() => setConfirming(true)}>
+              <Trash2 size={15} />
+            </IconButton>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function AddCard({ client, team: presetTeam, year: presetYear, onSaved }: { client: Client | null; team: Team; year: number; onSaved: (s: DataSource) => void }) {
+  const [open, setOpen] = useState(false)
+  const [kind, setKind] = useState<SourceKind>('skill_report')
+  const [team, setTeam] = useState<Team>(presetTeam)
+  const [year, setYear] = useState(String(presetYear))
+  const [link, setLink] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const start = () => {
+    setTeam(presetTeam === 'all' ? 'internal' : presetTeam)
+    setKind('skill_report')
+    setYear(String(presetYear))
+    setLink('')
+    setError(null)
+    setOpen(true)
+  }
+
+  const save = async () => {
+    if (!client) return
+    setBusy(true)
+    setError(null)
+    try {
+      const saved = await client.create({
+        name: nameFor(kind, team, Number(year)),
+        kind,
+        team,
+        spreadsheet: link,
+        year: Number(year),
+        enabled: true,
+      })
+      onSaved(saved)
+      setOpen(false)
+      try {
+        onSaved((await client.test(saved.id)).source)
+      } catch {
+        /* the card shows the untested state; Test retries */
+      }
+    } catch (e) {
+      if (e instanceof ApiError && e.fieldErrors) setError(Object.values(e.fieldErrors)[0] ?? e.message)
+      else setError(e instanceof Error ? e.message : 'Could not save')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!open)
+    return (
+      <button
+        type="button"
+        onClick={start}
+        disabled={!client}
+        className="flex min-h-[120px] sm:min-h-[248px] flex-col items-center justify-center gap-2.5 rounded-2xl border-[1.5px] border-dashed border-line-strong text-[13px] font-semibold text-ink-2 transition-colors hover:border-accent hover:text-accent disabled:opacity-50"
+      >
+        <span className="flex h-10 w-10 items-center justify-center rounded-full border border-line-strong bg-surface text-accent">
+          <Plus size={18} />
+        </span>
+        Add sheet
+      </button>
+    )
+
+  return (
+    <form
+      className={cardClass}
+      onSubmit={(e) => {
+        e.preventDefault()
+        save()
+      }}
+    >
+      <div className="flex items-center justify-between">
+        <span className="text-[15px] font-semibold text-ink">Add sheet</span>
+        <IconButton label="Cancel" onClick={() => setOpen(false)}>
+          <X size={15} />
+        </IconButton>
+      </div>
+      <label className="block text-xs font-medium text-ink-2">
+        Report
+        <select
+          className={clsx(inputClass, 'mt-1 h-9')}
+          value={kind}
+          onChange={(e) => {
+            const k = e.target.value as SourceKind
+            setKind(k)
+            if (k === 'chat_report') setTeam('all')
+          }}
+        >
+          {(Object.keys(SOURCE_KINDS) as SourceKind[]).map((k) => (
+            <option key={k} value={k}>
+              {SOURCE_KINDS[k].label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="grid grid-cols-[1fr_88px] gap-2">
+        <label className="block text-xs font-medium text-ink-2">
+          Team
+          <select className={clsx(inputClass, 'mt-1 h-9')} value={team} onChange={(e) => setTeam(e.target.value as Team)}>
+            {(Object.keys(TEAMS) as Team[]).map((t) => (
+              <option key={t} value={t}>
+                {TEAMS[t]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block text-xs font-medium text-ink-2">
+          Year
+          <input type="number" min={2020} max={2100} className={clsx(inputClass, 'mt-1 h-9')} value={year} onChange={(e) => setYear(e.target.value)} />
+        </label>
+      </div>
+      <label className="block text-xs font-medium text-ink-2">
+        Google Sheet link
+        <input
+          className={clsx(inputClass, 'mt-1 h-9 text-[13px]', error && 'border-bad')}
+          value={link}
+          onChange={(e) => setLink(e.target.value)}
+          placeholder="https://docs.google.com/spreadsheets/d/…"
+          spellCheck={false}
+          autoComplete="off"
+        />
+      </label>
+      {error && <p className="text-[11px] text-bad">{error}</p>}
+      <Button type="submit" variant="primary" className="mt-auto justify-center" disabled={busy || !link.trim() || !client}>
+        {busy ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Save & connect
+      </Button>
+    </form>
+  )
 }
 
 export function DataSourcesPage() {
-  const [mode, setMode] = useState<ApiMode | null>(null);
-  const [setup, setSetup] = useState<SetupInfo | null>(null);
-  const [list, setList] = useState<DataSource[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [needsSignIn, setNeedsSignIn] = useState(false);
-  const client = useMemo(() => (mode ? sourcesClient(mode) : null), [mode]);
+  const [mode, setMode] = useState<ApiMode | null>(null)
+  const [setup, setSetup] = useState<SetupInfo | null>(null)
+  const [list, setList] = useState<DataSource[] | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [needsSignIn, setNeedsSignIn] = useState(false)
+  const [teamFilter, setTeamFilter] = useState<Team>('all')
+  const [year, setYear] = useState(THIS_YEAR)
+  const client = useMemo(() => (mode ? sourcesClient(mode) : null), [mode])
 
   useEffect(() => {
-    detectMode().then(setMode);
-  }, []);
+    detectMode().then(setMode)
+  }, [])
 
   const refresh = useCallback(async () => {
-    if (!client) return;
+    if (!client) return
     try {
-      const [s, items] = await Promise.all([client.setup(), client.list()]);
-      setSetup(s);
-      setList(items);
-      setLoadError(null);
+      const [s, items] = await Promise.all([client.setup(), client.list()])
+      setSetup(s)
+      setList(items)
+      setLoadError(null)
     } catch (e) {
-      if (e instanceof ApiError && (e.status === 401 || e.status === 403))
-        setNeedsSignIn(true);
-      else
-        setLoadError(
-          e instanceof Error ? e.message : "Could not load data sources",
-        );
+      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) setNeedsSignIn(true)
+      else setLoadError(e instanceof Error ? e.message : 'Could not load data sources')
     }
-  }, [client]);
+  }, [client])
 
   useEffect(() => {
-    refresh();
-  }, [refresh]);
+    refresh()
+  }, [refresh])
 
-  const replace = (s: DataSource) =>
-    setList((prev) =>
-      prev
-        ? prev.some((x) => x.id === s.id)
-          ? prev.map((x) => (x.id === s.id ? s : x))
-          : [...prev, s]
-        : [s],
-    );
+  const replace = (s: DataSource) => setList((prev) => (prev ? (prev.some((x) => x.id === s.id) ? prev.map((x) => (x.id === s.id ? s : x)) : [...prev, s]) : [s]))
+
+  const years = useMemo(() => [...new Set([THIS_YEAR, ...(list ?? []).map((s) => s.year)])].sort((a, b) => b - a), [list])
+  const kindOrder = Object.keys(SOURCE_KINDS) as SourceKind[]
+  const teamOrder: Team[] = ['all', 'internal', 'outsource']
+  const shown = useMemo(
+    () =>
+      (list ?? [])
+        .filter((s) => s.year === year && (teamFilter === 'all' || (s.team ?? 'all') === teamFilter || (s.team ?? 'all') === 'all'))
+        .sort((a, b) => kindOrder.indexOf(a.kind) - kindOrder.indexOf(b.kind) || teamOrder.indexOf(a.team ?? 'all') - teamOrder.indexOf(b.team ?? 'all')),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [list, year, teamFilter],
+  )
 
   return (
     <>
-      {mode === "browser" && (
+      <PageHeader
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Segmented
+              value={teamFilter}
+              onChange={setTeamFilter}
+              options={[
+                { value: 'all', label: 'All' },
+                { value: 'internal', label: 'Internal' },
+                { value: 'outsource', label: 'Outsource' },
+              ]}
+            />
+            <div className="w-24">
+              <select className={clsx(inputClass, 'h-9 font-semibold')} value={year} onChange={(e) => setYear(Number(e.target.value))} aria-label="Year">
+                {years.map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        }
+      />
+
+      {mode === 'browser' && (
         <div className="mb-4 rounded-lg border border-warn/25 bg-warn-soft px-4 py-2.5 text-xs text-warn">
-          <strong className="font-semibold">Preview mode</strong> — links are
-          saved in this browser only and cannot connect.
+          <strong className="font-semibold">Preview mode</strong> — sheets are saved in this browser only and cannot connect.
         </div>
       )}
 
@@ -609,10 +536,7 @@ export function DataSourcesPage() {
         </Card>
       ) : loadError ? (
         <Card>
-          <EmptyState
-            icon={<CircleAlert size={22} />}
-            title="Could not load data sources"
-          >
+          <EmptyState icon={<CircleAlert size={22} />} title="Could not load data sources">
             {loadError}
             <div className="mt-3">
               <Button onClick={refresh}>Try again</Button>
@@ -626,27 +550,17 @@ export function DataSourcesPage() {
           </div>
         </Card>
       ) : (
-        <div className="space-y-4">
-          {(Object.keys(SOURCE_KINDS) as SourceKind[]).map((k) => (
-            <KindSection
-              key={k}
-              kind={k}
-              items={list
-                .filter((s) => s.kind === k)
-                .sort((a, b) => b.year - a.year)}
-              client={client}
-              onSaved={replace}
-              onRemoved={(id) =>
-                setList((prev) => (prev ?? []).filter((x) => x.id !== id))
-              }
-            />
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {shown.map((s) => (
+            <SourceCard key={s.id} s={s} client={client} onSaved={replace} onRemoved={() => setList((prev) => (prev ?? []).filter((x) => x.id !== s.id))} />
           ))}
+          <AddCard key={`${teamFilter}-${year}`} client={client} team={teamFilter} year={year} onSaved={replace} />
         </div>
       )}
 
       <div className="mt-4">
-        <ServiceAccountBar setup={setup} mode={mode ?? "browser"} />
+        <ServiceAccountBar setup={setup} mode={mode ?? 'browser'} />
       </div>
     </>
-  );
+  )
 }
