@@ -1,7 +1,5 @@
 import { REPORTING_TZ_LABEL } from '../../shared/dates'
-import type { Role } from '../../shared/types'
-import { useSession } from '../state/session'
-import { Badge, Card, PageHeader, Segmented } from '../components/ui/primitives'
+import { Badge, Card, PageHeader } from '../components/ui/primitives'
 
 function Row({ label, value, note }: { label: string; value: React.ReactNode; note?: string }) {
   return (
@@ -16,20 +14,11 @@ function Row({ label, value, note }: { label: string; value: React.ReactNode; no
 }
 
 export function SettingsPage() {
-  const { role, setPreviewRole } = useSession()
   return (
     <>
-      <PageHeader title="Settings" description="Workspace defaults. Editable settings (branding, logo, refresh interval) are saved to the server from Phase 4." />
+      <PageHeader title="Settings" description="Workspace defaults (Owner only). Editable settings (branding, logo, refresh interval) are saved to the server from Phase 4." />
 
-      <Card title="Development preview" subtitle="Until sign-in exists (Phase 7), switch the UI between roles to review what each sees">
-        <Row
-          label="Preview as"
-          note="Changes only what the UI shows. Real permissions will be enforced by the server."
-          value={<Segmented<Role> value={role} onChange={setPreviewRole} options={[{ value: 'admin', label: 'Admin' }, { value: 'viewer', label: 'Management' }]} />}
-        />
-      </Card>
-
-      <Card className="mt-4" title="Workspace">
+      <Card title="Workspace">
         <Row label="Region" value="INR" />
         <Row label="Reporting timezone" value={REPORTING_TZ_LABEL} note="All dates, daily boundaries and reports use GMT+8." />
         <Row label="Date format" value="11 Dec 2026" />

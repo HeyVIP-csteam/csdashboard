@@ -13,6 +13,7 @@
 - [x] Centralised KPI formulas (`shared/kpi.ts`) with volume weighting and null handling
 - [x] Overview, Daily Report, Peaks & Valleys (daily heatmap), Automation, Agent Performance, QA Mistakes, Chat Categories
 - [x] Data Sources, Management Reports, User Management, Settings (informational until their phases)
+- [x] Roles changed to Owner (full control) and Admin (all except users and system settings)
 - [ ] Review with the team, adjust design
 
 ## Phase 3 — Google Sheets integration
@@ -35,7 +36,7 @@
 - [ ] 7 report types, preview, standalone offline HTML, print/PDF, snapshots
 
 ## Phase 7 — Authentication & access control
-- [ ] Email + password login, sessions, Admin / Management roles enforced in the API
+- [ ] Email + password login, sessions, Owner / Admin roles (`shared/permissions.ts`) enforced in the API
 - [ ] Permission tests
 
 ## Phase 8 — Testing & deployment

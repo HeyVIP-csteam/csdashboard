@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { Permission } from '../shared/permissions'
 import { BrowserRouter, HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell } from './components/layout/AppShell'
 import { DataProvider } from './state/data'
@@ -19,9 +20,9 @@ import { SettingsPage } from './modules/Settings'
 // Hash routing is only used for static previews; production uses clean URLs via the Worker's SPA fallback.
 const Router = import.meta.env.VITE_HASH_ROUTER === '1' ? HashRouter : BrowserRouter
 
-function AdminOnly({ children }: { children: ReactNode }) {
-  const { role } = useSession()
-  return role === 'admin' ? children : <Navigate to="/" replace />
+function RequirePermission({ permission, children }: { permission: Permission; children: ReactNode }) {
+  const { can } = useSession()
+  return can(permission) ? children : <Navigate to="/" replace />
 }
 
 export function App() {
@@ -40,9 +41,9 @@ export function App() {
                 <Route path="/qa" element={<QaPage />} />
                 <Route path="/categories" element={<CategoriesPage />} />
                 <Route path="/reports" element={<ReportsPage />} />
-                <Route path="/sources" element={<AdminOnly><DataSourcesPage /></AdminOnly>} />
-                <Route path="/users" element={<AdminOnly><UsersPage /></AdminOnly>} />
-                <Route path="/settings" element={<SettingsPage />} />
+                <Route path="/sources" element={<RequirePermission permission="manageSources"><DataSourcesPage /></RequirePermission>} />
+                <Route path="/users" element={<RequirePermission permission="manageUsers"><UsersPage /></RequirePermission>} />
+                <Route path="/settings" element={<RequirePermission permission="manageSettings"><SettingsPage /></RequirePermission>} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </AppShell>

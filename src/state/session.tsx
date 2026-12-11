@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import type { Role } from '../../shared/types'
+import { ROLE_LABELS, can, type Permission } from '../../shared/permissions'
 
 /**
  * Phase 2 placeholder: there is no login yet, so the UI lets a developer
@@ -9,14 +10,15 @@ import type { Role } from '../../shared/types'
 interface SessionState {
   role: Role
   name: string
+  can: (p: Permission) => boolean
   setPreviewRole: (r: Role) => void
 }
 
 const SessionContext = createContext<SessionState | null>(null)
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [role, setRole] = useState<Role>('admin')
-  return <SessionContext.Provider value={{ role, name: role === 'admin' ? 'Admin (preview)' : 'Management (preview)', setPreviewRole: setRole }}>{children}</SessionContext.Provider>
+  const [role, setRole] = useState<Role>('owner')
+  return <SessionContext.Provider value={{ role, name: `${ROLE_LABELS[role]} (preview)`, can: (p) => can(role, p), setPreviewRole: setRole }}>{children}</SessionContext.Provider>
 }
 
 export function useSession(): SessionState {

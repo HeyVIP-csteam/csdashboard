@@ -3,6 +3,8 @@ import { BarChart3, FlaskConical, Menu, X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { REPORTING_TZ_LABEL } from '../../../shared/dates'
+import { ROLE_LABELS } from '../../../shared/permissions'
+import type { Role } from '../../../shared/types'
 import { useData } from '../../state/data'
 import { useSession } from '../../state/session'
 import { FilterBar } from './FilterBar'
@@ -10,7 +12,7 @@ import { FreshnessBadge } from './FreshnessBadge'
 import { ALL_ITEMS, NAV } from './nav'
 
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
-  const { role } = useSession()
+  const { can, role, setPreviewRole } = useSession()
   return (
     <div className="flex h-full flex-col bg-navy-900 text-navy-300">
       <div className="flex items-center gap-2.5 px-5 pb-6 pt-5">
@@ -24,7 +26,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       </div>
       <nav className="flex-1 space-y-6 overflow-y-auto px-3 pb-6" aria-label="Main">
         {NAV.map((g) => {
-          const items = g.items.filter((i) => !i.adminOnly || role === 'admin')
+          const items = g.items.filter((i) => !i.requires || can(i.requires))
           if (!items.length) return null
           return (
             <div key={g.group}>
@@ -53,9 +55,27 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           )
         })}
       </nav>
-      <div className="border-t border-white/10 px-5 py-4 text-[11px]">
-        <div className="text-navy-300/70">Reporting timezone</div>
-        <div className="font-medium text-white/90">{REPORTING_TZ_LABEL}</div>
+      <div className="space-y-3 border-t border-white/10 px-5 py-4 text-[11px]">
+        <div>
+          <div className="mb-1.5 text-navy-300/70">Preview as (until sign-in, Phase 7)</div>
+          <div role="radiogroup" className="inline-flex rounded-lg bg-white/5 p-0.5">
+            {(['owner', 'admin'] as Role[]).map((r) => (
+              <button
+                key={r}
+                role="radio"
+                aria-checked={role === r}
+                onClick={() => setPreviewRole(r)}
+                className={clsx('rounded-md px-2.5 py-1 font-medium transition-colors', role === r ? 'bg-white text-navy-900' : 'text-navy-300 hover:text-white')}
+              >
+                {ROLE_LABELS[r]}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div>
+          <div className="text-navy-300/70">Reporting timezone</div>
+          <div className="font-medium text-white/90">{REPORTING_TZ_LABEL}</div>
+        </div>
       </div>
     </div>
   )

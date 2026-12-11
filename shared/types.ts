@@ -99,4 +99,4 @@ export interface Dataset {
   freshness: Freshness
 }
 
-export type Role = 'admin' | 'viewer'
+export type Role = 'owner' | 'admin'
