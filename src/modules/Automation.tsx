@@ -85,9 +85,9 @@ export function AutomationPage() {
             )
           }
         />
-        <KpiCard icon={<Bot size={14} />} label="Bot chats" value={fmtInt(c.volume.bot)} hint={DEF.bot} delta={{ value: pctChange(c.volume.bot, p.volume.bot), unit: 'pct', neutral: true }} sub="Resolved by bot" />
-        <KpiCard icon={<UserRound size={14} />} label="Agent chats" value={fmtInt(c.volume.agent)} hint={DEF.agent} delta={{ value: pctChange(c.volume.agent, p.volume.agent), unit: 'pct', neutral: true }} sub="Handled by agents" />
-        <KpiCard icon={<MessagesSquare size={14} />} label="Total chats" value={fmtInt(c.volume.total)} hint={DEF.total} delta={{ value: pctChange(c.volume.total, p.volume.total), unit: 'pct', neutral: true }} sub="Bot + agent" />
+        <KpiCard icon={<Bot size={14} />} label="Bot chats" value={fmtInt(c.volume.bot)} hint={DEF.bot} delta={{ value: pctChange(c.volume.bot, p.volume.bot), unit: 'pct' }} sub="Resolved by bot" />
+        <KpiCard icon={<UserRound size={14} />} label="Agent chats" value={fmtInt(c.volume.agent)} hint={DEF.agent} delta={{ value: pctChange(c.volume.agent, p.volume.agent), unit: 'pct', lowerIsBetter: true }} sub="Handled by agents" />
+        <KpiCard icon={<MessagesSquare size={14} />} label="Total chats" value={fmtInt(c.volume.total)} hint={DEF.total} delta={{ value: pctChange(c.volume.total, p.volume.total), unit: 'pct' }} sub="Bot + agent" />
       </div>
 
       <div className="mt-4 grid gap-4 xl:grid-cols-2">

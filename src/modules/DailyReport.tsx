@@ -132,10 +132,11 @@ export function DailyReportPage() {
   }, [d.daily, pd.daily, lw.daily])
   const hasData = d.volume.total !== null
 
-  const compare = (cur: number | null, prev: number | null, wk: number | null, rate = false) => (
+  // Green = better, red = worse: more chats, more bot chats and a higher containment rate are better; more agent chats are worse.
+  const compare = (cur: number | null, prev: number | null, wk: number | null, { rate = false, lowerIsBetter = false } = {}) => (
     <div className="flex flex-col gap-0.5">
-      <DeltaChip delta={{ value: rate ? ptsChange(cur, prev) : pctChange(cur, prev), unit: rate ? 'pts' : 'pct', neutral: !rate }} label="vs previous day" />
-      <DeltaChip delta={{ value: rate ? ptsChange(cur, wk) : pctChange(cur, wk), unit: rate ? 'pts' : 'pct', neutral: !rate }} label={`vs last ${wd}`} />
+      <DeltaChip delta={{ value: rate ? ptsChange(cur, prev) : pctChange(cur, prev), unit: rate ? 'pts' : 'pct', lowerIsBetter }} label="vs previous day" />
+      <DeltaChip delta={{ value: rate ? ptsChange(cur, wk) : pctChange(cur, wk), unit: rate ? 'pts' : 'pct', lowerIsBetter }} label={`vs last ${wd}`} />
     </div>
   )
 
@@ -164,9 +165,9 @@ export function DailyReportPage() {
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiCard label="Total conversations" value={fmtInt(d.volume.total)} hint={DEF.total} sub={compare(d.volume.total, pd.volume.total, lw.volume.total)} />
-        <KpiCard label="Agent-handled" value={fmtInt(d.volume.agent)} hint={DEF.agent} sub={compare(d.volume.agent, pd.volume.agent, lw.volume.agent)} />
+        <KpiCard label="Agent-handled" value={fmtInt(d.volume.agent)} hint={DEF.agent} sub={compare(d.volume.agent, pd.volume.agent, lw.volume.agent, { lowerIsBetter: true })} />
         <KpiCard label="Bot-handled" value={fmtInt(d.volume.bot)} hint={DEF.bot} sub={compare(d.volume.bot, pd.volume.bot, lw.volume.bot)} />
-        <KpiCard label="Containment rate" value={fmtPct(d.volume.automationRate)} hint={DEF.automation} sub={compare(d.volume.automationRate, pd.volume.automationRate, lw.volume.automationRate, true)} />
+        <KpiCard label="Containment rate" value={fmtPct(d.volume.automationRate)} hint={DEF.automation} sub={compare(d.volume.automationRate, pd.volume.automationRate, lw.volume.automationRate, { rate: true })} />
       </div>
 
       <div className="mt-4 grid gap-4 2xl:grid-cols-5">
@@ -203,7 +204,7 @@ export function DailyReportPage() {
               { key: 'agent', header: 'Agent', align: 'right', render: (r) => fmtInt(r.agent), sortValue: (r) => r.agent },
               { key: 'bot', header: 'Bot', align: 'right', render: (r) => fmtInt(r.bot), sortValue: (r) => r.bot },
               { key: 'total', header: 'Total', align: 'right', render: (r) => <span className="font-medium text-ink">{fmtInt(r.total)}</span>, sortValue: (r) => r.total },
-              { key: 'prev', header: 'vs prev', align: 'right', render: (r) => <DeltaChip delta={{ value: pctChange(r.total, r.prevTotal), unit: 'pct', neutral: true }} label="" /> },
+              { key: 'prev', header: 'vs prev', align: 'right', render: (r) => <DeltaChip delta={{ value: pctChange(r.total, r.prevTotal), unit: 'pct' }} label="" /> },
             ]}
           />
         </Card>
