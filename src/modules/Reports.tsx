@@ -4,7 +4,8 @@ import clsx from 'clsx'
 import { Download, Printer } from 'lucide-react'
 import { addDays, monthEnd, monthOf, monthStart, weekStartOf, type DateRange } from '../../shared/dates'
 import type { Team } from '../../shared/types'
-import { buildReport, KIND_LABEL, periodLabel, reportFileName, SECTION_LABEL, type ReportKind, type ReportSection } from '../reports/buildReport'
+import { buildModel, KIND_LABEL, periodLabel, reportFileName, SECTION_LABEL, type ReportKind, type ReportSection } from '../reports/model'
+import { renderReport } from '../reports/template'
 import { fmtMonth } from '../lib/format'
 import { useData } from '../state/data'
 import { useSession } from '../state/session'
@@ -83,7 +84,7 @@ export function ReportsPage() {
   }, [kind, day, month, custom, latestDate])
 
   const html = useMemo(
-    () => (isEmpty ? '' : buildReport({ kind, range, team, sections, data: allData, generatedBy: user?.email ?? name, generatedAt: new Date(), logoDataUrl: logo })),
+    () => (isEmpty ? '' : renderReport(buildModel({ kind, range, team, sections, data: allData, generatedBy: user?.email ?? name, generatedAt: new Date() }), logo)),
     [kind, range, team, sections, allData, user, name, logo, isEmpty],
   )
 
@@ -97,7 +98,8 @@ export function ReportsPage() {
     a.remove()
     setTimeout(() => URL.revokeObjectURL(a.href), 1000)
   }
-  const print = () => frame.current?.contentWindow?.print()
+  // The preview runs without access to the dashboard (sandboxed), so it is asked to print itself.
+  const print = () => frame.current?.contentWindow?.postMessage('heyvip-report:print', '*')
   const toggle = (s: ReportSection) => setSections((cur) => (cur.includes(s) ? cur.filter((x) => x !== s) : ALL_SECTIONS.filter((x) => x === s || cur.includes(x))))
   const dayPresets = useMemo(() => buildDayPresets(today, latestDate), [today, latestDate])
 
@@ -175,7 +177,7 @@ export function ReportsPage() {
 
           {hasTeams && (
             <div>
-              <Label>Team (agent and QA figures)</Label>
+              <Label>Team the report opens with</Label>
               <Segmented
                 value={team}
                 onChange={setTeam}
@@ -211,13 +213,13 @@ export function ReportsPage() {
             <Button className="w-full justify-center" onClick={print}>
               <Printer size={14} /> Print / Save as PDF
             </Button>
-            <p className="text-[11px] leading-relaxed text-ink-3">The HTML file opens offline in any browser. To get a PDF, choose “Save as PDF” in the print window.</p>
+            <p className="text-[11px] leading-relaxed text-ink-3">The HTML file is interactive and works offline: contents menu, sorting, search, agent details and team switch. For a PDF, choose “Save as PDF” in the print window.</p>
           </div>
         </div>
       </Card>
 
       <div className="min-w-0 overflow-hidden rounded-xl border border-line bg-[#eef1f5] shadow-card">
-        <iframe ref={frame} title="Report preview" srcDoc={html} sandbox="allow-same-origin allow-modals" className="h-[calc(100vh-170px)] min-h-[640px] w-full border-0" />
+        <iframe ref={frame} title="Report preview" srcDoc={html} sandbox="allow-scripts allow-modals allow-popups allow-popups-to-escape-sandbox" className="h-[calc(100vh-170px)] min-h-[640px] w-full border-0" />
       </div>
     </div>
   )

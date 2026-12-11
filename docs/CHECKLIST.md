@@ -50,7 +50,9 @@
 
 ## Phase 6 — HTML report generator
 - [x] Daily / Weekly / Monthly / Custom reports; team choice; sections (volume, automation, SLA, QA, peaks)
-- [x] Live preview, standalone offline HTML download (logo embedded, no scripts), Print / Save as PDF (A4)
+- [x] Live preview, standalone offline HTML download (logo embedded), Print / Save as PDF (A4)
+- [x] Interactive report: contents sidebar with scroll highlight, clickable KPI cards, sortable tables, search, agent detail panel (weekly SLA + QA findings), chart hover values, team switch inside the report, Reset / Print
+- [x] Explanations in the report: section intros, automatic key findings, definitions section; all figures computed with shared/kpi.ts
 - [x] Daily Report → Export opens the day's report
 - [x] Settings: SLA targets, containment target, automatic refresh interval, default date range (Owner only; stored in D1)
 - [x] Sync history on Data Sources (last 50 syncs)
