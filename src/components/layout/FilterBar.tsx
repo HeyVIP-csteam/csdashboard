@@ -1,13 +1,14 @@
 import clsx from 'clsx'
-import { CalendarRange, ChevronDown } from 'lucide-react'
+import { Check, ChevronDown, Tag } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { BRANDS, type Brand } from '../../../shared/types'
-import { PRESET_LABELS, useFilters, type Preset } from '../../state/filters'
+import { useFilters } from '../../state/filters'
 import { useData } from '../../state/data'
-import { fmtDate } from '../../lib/format'
-import { Button, inputClass } from '../ui/primitives'
+import { DateRangePicker } from '../ui/DateRangePicker'
+import { BRAND_COLORS } from '../charts/charts'
 
-function usePopover() {
+function BrandFilter() {
+  const { brands, setBrands } = useFilters()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -21,91 +22,35 @@ function usePopover() {
       document.removeEventListener('keydown', onKey)
     }
   }, [open])
-  return { open, setOpen, ref }
-}
-
-function DateFilter() {
-  const { preset, range, setPreset, setCustom } = useFilters()
-  const { earliestDate, latestDate } = useData()
-  const { open, setOpen, ref } = usePopover()
-  const [draft, setDraft] = useState(range)
-  useEffect(() => setDraft(range), [range, open])
-
-  return (
-    <div className="relative" ref={ref}>
-      <Button onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="dialog">
-        <CalendarRange size={14} className="text-ink-3" />
-        <span className="hidden sm:inline">{PRESET_LABELS[preset]} ·</span>
-        <span className="tabular">
-          {fmtDate(range.from, { day: 'numeric', month: 'short' })} – {fmtDate(range.to)}
-        </span>
-        <ChevronDown size={14} className="text-ink-3" />
-      </Button>
-      {open && (
-        <div role="dialog" aria-label="Date range" className="absolute right-0 top-10 z-30 w-72 rounded-xl border border-line bg-surface p-3 shadow-pop">
-          <div className="grid grid-cols-2 gap-1">
-            {(Object.keys(PRESET_LABELS) as Preset[])
-              .filter((p) => p !== 'custom')
-              .map((p) => (
-                <button
-                  key={p}
-                  onClick={() => {
-                    setPreset(p as Exclude<Preset, 'custom'>)
-                    setOpen(false)
-                  }}
-                  className={clsx('rounded-md px-2.5 py-1.5 text-left text-xs', preset === p ? 'bg-ink text-white' : 'text-ink-2 hover:bg-canvas')}
-                >
-                  {PRESET_LABELS[p]}
-                </button>
-              ))}
-          </div>
-          <div className="mt-3 border-t border-line pt-3">
-            <div className="mb-2 text-[11px] font-medium text-ink-2">Custom range</div>
-            <div className="grid grid-cols-2 gap-2">
-              <input type="date" className={inputClass} min={earliestDate} max={latestDate} value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} aria-label="From" />
-              <input type="date" className={inputClass} min={earliestDate} max={latestDate} value={draft.to} onChange={(e) => setDraft({ ...draft, to: e.target.value })} aria-label="To" />
-            </div>
-            <Button
-              variant="primary"
-              className="mt-2 w-full"
-              disabled={!draft.from || !draft.to}
-              onClick={() => {
-                setCustom(draft)
-                setOpen(false)
-              }}
-            >
-              Apply
-            </Button>
-            <p className="mt-2 text-[10px] text-ink-3">Data available {fmtDate(earliestDate)} – {fmtDate(latestDate)}. Compared with the previous period of equal length.</p>
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
-
-function BrandFilter() {
-  const { brands, setBrands } = useFilters()
-  const { open, setOpen, ref } = usePopover()
   const toggle = (b: Brand) => setBrands(brands.includes(b) ? brands.filter((x) => x !== b) : [...brands, b])
-  const label = brands.length === 0 || brands.length === BRANDS.length ? 'All brands' : brands.join(', ')
+  const all = brands.length === 0 || brands.length === BRANDS.length
   return (
     <div className="relative" ref={ref}>
-      <Button onClick={() => setOpen(!open)} aria-expanded={open}>
-        <span className="max-w-32 truncate">{label}</span>
-        <ChevronDown size={14} className="text-ink-3" />
-      </Button>
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        className={clsx('inline-flex h-9 items-center gap-2 rounded-lg border bg-surface px-3 text-[13px] font-medium text-ink hover:bg-canvas', open ? 'border-accent ring-2 ring-accent/15' : 'border-line')}
+      >
+        <Tag size={14} className="text-ink-3" />
+        <span className="max-w-36 truncate">{all ? 'All brands' : brands.join(', ')}</span>
+        <ChevronDown size={14} className={clsx('text-ink-3 transition-transform', open && 'rotate-180')} />
+      </button>
       {open && (
-        <div className="absolute right-0 top-10 z-30 w-48 rounded-xl border border-line bg-surface p-2 shadow-pop">
-          {BRANDS.map((b) => (
-            <label key={b} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-xs text-ink hover:bg-canvas">
-              <input type="checkbox" checked={brands.includes(b)} onChange={() => toggle(b)} className="accent-accent" />
-              {b}
-            </label>
-          ))}
-          <button className="mt-1 w-full rounded-md px-2 py-1.5 text-left text-xs text-accent hover:bg-canvas" onClick={() => setBrands([])}>
-            Show all brands
-          </button>
+        <div className="absolute right-0 top-11 z-30 w-56 overflow-hidden rounded-xl border border-line bg-surface shadow-pop">
+          <div className="border-b border-line px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-ink-3">Brands</div>
+          <div className="p-1.5">
+            <button type="button" onClick={() => setBrands([])} className="flex w-full items-center justify-between rounded-md px-2.5 py-2 text-[13px] text-ink hover:bg-canvas">
+              All brands {all && <Check size={14} className="text-accent" />}
+            </button>
+            {BRANDS.map((b) => (
+              <label key={b} className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] text-ink hover:bg-canvas">
+                <input type="checkbox" checked={brands.includes(b)} onChange={() => toggle(b)} className="accent-accent" />
+                <span className="h-2 w-2 rounded-full" style={{ background: BRAND_COLORS[b] }} />
+                {b}
+              </label>
+            ))}
+          </div>
         </div>
       )}
     </div>
@@ -113,10 +58,12 @@ function BrandFilter() {
 }
 
 export function FilterBar({ brand = true }: { brand?: boolean }) {
+  const { range, presetId, presets, setRange, today } = useFilters()
+  const { earliestDate } = useData()
   return (
     <div className="flex flex-wrap items-center gap-2">
       {brand && <BrandFilter />}
-      <DateFilter />
+      <DateRangePicker value={range} presetId={presetId} presets={presets} min={earliestDate} max={today} today={today} onApply={setRange} />
     </div>
   )
 }

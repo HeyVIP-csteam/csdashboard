@@ -3,16 +3,15 @@ import { BarChart3, FlaskConical, Menu, X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { REPORTING_TZ_LABEL } from '../../../shared/dates'
-import { ROLE_LABELS } from '../../../shared/permissions'
-import type { Role } from '../../../shared/types'
 import { useData } from '../../state/data'
 import { useSession } from '../../state/session'
 import { FilterBar } from './FilterBar'
 import { FreshnessBadge } from './FreshnessBadge'
+import { TopBarControls } from './TopBar'
 import { ALL_ITEMS, NAV } from './nav'
 
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
-  const { can, role, setPreviewRole } = useSession()
+  const { can } = useSession()
   return (
     <div className="flex h-full flex-col bg-navy-900 text-navy-300">
       <div className="flex items-center gap-2.5 px-5 pb-6 pt-5">
@@ -52,28 +51,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           )
         })}
       </nav>
-      <div className="space-y-3 border-t border-white/10 px-5 py-4 text-[11px]">
-        <div>
-          <div className="mb-1.5 text-navy-300/70">Preview as (until sign-in, Phase 7)</div>
-          <div role="radiogroup" className="inline-flex rounded-lg bg-white/5 p-0.5">
-            {(['owner', 'admin'] as Role[]).map((r) => (
-              <button
-                key={r}
-                role="radio"
-                aria-checked={role === r}
-                onClick={() => setPreviewRole(r)}
-                className={clsx('rounded-md px-2.5 py-1 font-medium transition-colors', role === r ? 'bg-white text-navy-900' : 'text-navy-300 hover:text-white')}
-              >
-                {ROLE_LABELS[r]}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div>
-          <div className="text-navy-300/70">Reporting timezone</div>
-          <div className="font-medium text-white/90">{REPORTING_TZ_LABEL}</div>
-        </div>
-      </div>
+      <div className="border-t border-white/10 px-5 py-4 text-[11px] text-navy-300/70">All data and reports in {REPORTING_TZ_LABEL}</div>
     </div>
   )
 }
@@ -118,15 +96,20 @@ export function AppShell({ children }: { children: ReactNode }) {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 border-b border-line bg-surface/90 backdrop-blur">
-          <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 sm:px-6">
+        <header className="sticky top-0 z-20 border-b border-line bg-surface">
+          <div className="flex items-center gap-3 px-4 py-2.5 sm:px-6">
             <button className="rounded-lg p-1.5 text-ink-2 hover:bg-canvas lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu">
               <Menu size={18} />
             </button>
-            <div className="mr-auto text-[13px] font-medium text-ink">{current?.label}</div>
-            {current?.filters && <FilterBar brand={current.filters === 'all'} />}
-            <FreshnessBadge />
+            <div className="mr-auto min-w-0 truncate text-[15px] font-semibold text-ink">{current?.label}</div>
+            <TopBarControls />
           </div>
+          {current?.filters && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2 sm:px-6">
+              <FreshnessBadge />
+              <FilterBar brand={current.filters === 'all'} />
+            </div>
+          )}
           {isDemo && <DemoBanner />}
         </header>
         <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6 lg:py-8">{children}</main>

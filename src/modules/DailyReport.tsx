@@ -8,7 +8,8 @@ import { useData } from '../state/data'
 import { useRangeAnalytics } from '../lib/useAnalytics'
 import { DEF } from '../lib/definitions'
 import { fmtDate, fmtDateShort, fmtInt, fmtMonth, fmtPct } from '../lib/format'
-import { Badge, Button, Card, PageHeader, inputClass } from '../components/ui/primitives'
+import { Badge, Button, Card, PageHeader } from '../components/ui/primitives'
+import { DateRangePicker, buildDayPresets, useToday } from '../components/ui/DateRangePicker'
 import { DeltaChip, KpiCard } from '../components/ui/KpiCard'
 import { DataTable } from '../components/ui/DataTable'
 import { BRAND_COLORS, SERIES, TrendChart } from '../components/charts/charts'
@@ -101,7 +102,14 @@ function DailyBreakdown({ month, rows, selected, latestDate, onSelect }: { month
 
 export function DailyReportPage() {
   const { latestDate, earliestDate, dataset } = useData()
-  const [date, setDate] = useState(latestDate)
+  const today = useToday()
+  const dayPresets = useMemo(() => buildDayPresets(today, latestDate), [today, latestDate])
+  const [date, setDateState] = useState(latestDate)
+  const [dayPreset, setDayPreset] = useState<string | null>(() => dayPresets.find((p) => p.range.from === latestDate)?.id ?? 'custom')
+  const setDate = (d: string) => {
+    setDateState(d)
+    setDayPreset(dayPresets.find((p) => p.range.from === d)?.id ?? 'custom')
+  }
 
   const day = useMemo(() => ({ from: date, to: date }), [date])
   const prevDay = useMemo(() => ({ from: addDays(date, -1), to: addDays(date, -1) }), [date])
@@ -142,8 +150,20 @@ export function DailyReportPage() {
             <Button variant="ghost" aria-label="Previous day" disabled={date <= earliestDate} onClick={() => setDate(addDays(date, -1))}>
               <ChevronLeft size={16} />
             </Button>
-            <input type="date" className={inputClass + ' w-40'} value={date} min={earliestDate} max={latestDate} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Report date" />
-            <Button variant="ghost" aria-label="Next day" disabled={date >= latestDate} onClick={() => setDate(addDays(date, 1))}>
+            <DateRangePicker
+              mode="single"
+              value={{ from: date, to: date }}
+              presetId={dayPreset}
+              presets={dayPresets}
+              min={earliestDate}
+              max={today}
+              today={today}
+              onApply={(r, id) => {
+                setDate(r.from)
+                setDayPreset(id)
+              }}
+            />
+            <Button variant="ghost" aria-label="Next day" disabled={date >= today} onClick={() => setDate(addDays(date, 1))}>
               <ChevronRight size={16} />
             </Button>
           </div>
@@ -203,7 +223,7 @@ export function DailyReportPage() {
       </div>
 
       <Card className="mt-4" title={`Daily breakdown · ${fmtMonth(month, 'long')}`} subtitle="Every day of the month by brand · click a row to open that day · – means no data recorded">
-        <DailyBreakdown month={month} rows={monthRows} selected={date} latestDate={latestDate} onSelect={setDate} />
+        <DailyBreakdown month={month} rows={monthRows} selected={date} latestDate={today} onSelect={setDate} />
       </Card>
     </>
   )

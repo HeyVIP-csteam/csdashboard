@@ -3,6 +3,7 @@ import type { Permission } from '../shared/permissions'
 import { BrowserRouter, HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell } from './components/layout/AppShell'
 import { DataProvider } from './state/data'
+import { PreferencesProvider } from './state/preferences'
 import { FilterProvider } from './state/filters'
 import { SessionProvider, useSession } from './state/session'
 import { OverviewPage } from './modules/Overview'
@@ -27,6 +28,7 @@ function RequirePermission({ permission, children }: { permission: Permission; c
 
 export function App() {
   return (
+    <PreferencesProvider>
     <SessionProvider>
       <DataProvider>
         <FilterProvider>
@@ -51,5 +53,6 @@ export function App() {
         </FilterProvider>
       </DataProvider>
     </SessionProvider>
+    </PreferencesProvider>
   )
 }

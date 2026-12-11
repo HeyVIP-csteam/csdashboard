@@ -1,70 +1,52 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
-import { addDays, monthEnd, monthOf, monthStart, previousPeriod, type DateRange } from '../../shared/dates'
+import { previousPeriod, type DateRange } from '../../shared/dates'
 import type { Brand } from '../../shared/types'
-import { useData } from './data'
+import { buildRangePresets, useToday, type PresetOption } from '../components/ui/DateRangePicker'
 
-export type Preset = 'last7' | 'last30' | 'thisMonth' | 'lastMonth' | 'ytd' | 'custom'
-
-export const PRESET_LABELS: Record<Preset, string> = {
-  last7: 'Last 7 days',
-  last30: 'Last 30 days',
-  thisMonth: 'This month',
-  lastMonth: 'Last month',
-  ytd: 'Year to date',
-  custom: 'Custom',
-}
-
-/** Presets are anchored on the latest date that has data, not on today, so empty future days never drag averages down. */
-export function presetRange(preset: Exclude<Preset, 'custom'>, anchor: string): DateRange {
-  switch (preset) {
-    case 'last7':
-      return { from: addDays(anchor, -6), to: anchor }
-    case 'last30':
-      return { from: addDays(anchor, -29), to: anchor }
-    case 'thisMonth':
-      return { from: monthStart(monthOf(anchor)), to: anchor }
-    case 'lastMonth': {
-      const prev = monthOf(addDays(monthStart(monthOf(anchor)), -1))
-      return { from: monthStart(prev), to: monthEnd(prev) }
-    }
-    case 'ytd':
-      return { from: `${anchor.slice(0, 4)}-01-01`, to: anchor }
-  }
-}
-
+/**
+ * Global date range and brand filter shared by the analytics pages.
+ * Presets are anchored on today in GMT+8; days without data show N/A rather
+ * than zero, and averages count only days that have data.
+ */
 interface FilterState {
-  preset: Preset
+  presetId: string | null
+  presets: PresetOption[]
   range: DateRange
   previous: DateRange
+  today: string
   brands: Brand[] // empty = all brands
-  setPreset: (p: Exclude<Preset, 'custom'>) => void
-  setCustom: (r: DateRange) => void
+  setRange: (r: DateRange, presetId: string | null) => void
   setBrands: (b: Brand[]) => void
 }
 
 const FilterContext = createContext<FilterState | null>(null)
 
 export function FilterProvider({ children }: { children: ReactNode }) {
-  const { latestDate } = useData()
-  const [preset, setPresetState] = useState<Preset>('last30')
-  const [custom, setCustomState] = useState<DateRange>(() => presetRange('last30', latestDate))
+  const today = useToday()
+  const presets = useMemo(() => buildRangePresets(today), [today])
+  const [presetId, setPresetId] = useState<string | null>('last30')
+  const [custom, setCustom] = useState<DateRange>(() => presets.find((p) => p.id === 'last30')!.range)
   const [brands, setBrands] = useState<Brand[]>([])
 
   const value = useMemo<FilterState>(() => {
-    const range = preset === 'custom' ? custom : presetRange(preset, latestDate)
+    const fromPreset = presets.find((p) => p.id === presetId)
+    const range = fromPreset ? fromPreset.range : custom
     return {
-      preset,
+      presetId,
+      presets,
       range,
       previous: previousPeriod(range),
+      today,
       brands,
-      setPreset: (p) => setPresetState(p),
-      setCustom: (r) => {
-        setCustomState(r.from <= r.to ? r : { from: r.to, to: r.from })
-        setPresetState('custom')
+      setRange: (r, id) => {
+        const ordered = r.from <= r.to ? r : { from: r.to, to: r.from }
+        const match = presets.find((p) => p.id === id && p.range.from === ordered.from && p.range.to === ordered.to)
+        setPresetId(match ? match.id : 'custom')
+        setCustom(ordered)
       },
       setBrands,
     }
-  }, [preset, custom, brands, latestDate])
+  }, [presetId, presets, custom, brands, today])
 
   return <FilterContext.Provider value={value}>{children}</FilterContext.Provider>
 }

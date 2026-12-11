@@ -56,7 +56,7 @@ export function Button({ variant = 'secondary', className, ...props }: ButtonHTM
       className={clsx(
         'inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
-        variant === 'primary' && 'bg-ink text-white hover:bg-navy-800',
+        variant === 'primary' && 'bg-accent text-white shadow-sm hover:bg-accent-strong',
         variant === 'secondary' && 'border border-line bg-surface text-ink hover:bg-canvas',
         variant === 'ghost' && 'text-ink-2 hover:bg-canvas hover:text-ink',
         variant === 'danger' && 'border border-bad/30 bg-surface text-bad hover:bg-bad-soft',
@@ -78,7 +78,7 @@ export function Segmented<T extends string>({ value, options, onChange, size = '
           className={clsx(
             'rounded-md font-medium transition-colors',
             size === 'sm' ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs',
-            value === o.value ? 'bg-ink text-white' : 'text-ink-2 hover:text-ink',
+            value === o.value ? 'bg-accent text-white' : 'text-ink-2 hover:text-ink',
           )}
         >
           {o.label}
@@ -102,7 +102,7 @@ export function Hint({ text }: { text: string }) {
   return (
     <span className="group relative inline-flex align-middle">
       <Info size={13} className="text-ink-3" aria-label={text} />
-      <span role="tooltip" className="pointer-events-none absolute left-1/2 top-5 z-30 hidden w-64 -translate-x-1/2 rounded-lg bg-ink px-3 py-2 text-[11px] font-normal leading-relaxed text-white shadow-pop group-hover:block">
+      <span role="tooltip" className="pointer-events-none absolute left-1/2 top-5 z-30 hidden w-64 -translate-x-1/2 rounded-lg bg-navy-900 px-3 py-2 text-[11px] font-normal leading-relaxed text-white shadow-pop group-hover:block">
         {text}
       </span>
     </span>

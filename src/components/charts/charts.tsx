@@ -93,7 +93,7 @@ export function TrendChart<T extends object>({ data, xKey, series, height = 260,
           <YAxis tickLine={false} axisLine={false} tickFormatter={(v) => axisFormat(v)} width={52} />
           <Tooltip cursor={{ stroke: 'var(--color-line-strong)', strokeWidth: 1 }} content={(p) => <ChartTooltip {...(p as object)} series={series} valueFormat={valueFormat} labelFormat={labelFormat} />} />
           {series.map((s) => (
-            <Line key={s.key} type="monotone" dataKey={s.key} name={s.label} stroke={s.color} strokeWidth={2} dot={false} activeDot={{ r: 4, strokeWidth: 2, stroke: '#fff' }} connectNulls={false} isAnimationActive={false} />
+            <Line key={s.key} type="monotone" dataKey={s.key} name={s.label} stroke={s.color} strokeWidth={2} dot={false} activeDot={{ r: 4, strokeWidth: 2, stroke: 'var(--color-surface)' }} connectNulls={false} isAnimationActive={false} />
           ))}
         </LineChart>
       </ResponsiveContainer>
