@@ -190,7 +190,7 @@ function SourceRow({ s, busy, onTest, onEdit, onToggle, onRemove }: { s: DataSou
   const st = STATUS[s.status]
   const showMessage = s.lastMessage && (s.status === 'error' || s.status === 'warning')
   return (
-    <li className="py-3.5 first:pt-0 last:pb-0">
+    <li className="rounded-xl border border-line-strong bg-surface p-3.5 shadow-sm">
       <div className="flex items-start justify-between gap-3">
         <div className={clsx('min-w-0', !s.enabled && 'opacity-55')}>
           <div className="flex items-center gap-2">
@@ -442,7 +442,7 @@ export function DataSourcesPage() {
                   )
                 }
               >
-                <div className="mt-1 flex flex-1 flex-col border-t border-line pt-3.5">
+                <div className="mt-1 flex flex-1 flex-col">
                   {items.length === 0 ? (
                     <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-line-strong py-7">
                       <span className="text-xs text-ink-3">No sheet connected</span>
@@ -451,7 +451,7 @@ export function DataSourcesPage() {
                       </Button>
                     </div>
                   ) : (
-                    <ul className="divide-y divide-line">
+                    <ul className="space-y-3">
                       {items.map((s) => (
                         <SourceRow key={s.id} s={s} busy={busyId === s.id} onTest={() => runTest(s.id)} onEdit={() => setEditing(s)} onToggle={(v) => toggle(s, v)} onRemove={() => remove(s)} />
                       ))}
