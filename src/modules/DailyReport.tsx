@@ -1,6 +1,5 @@
 import { Fragment, useMemo, useState } from 'react'
 import clsx from 'clsx'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { addDays, eachDay, monthEnd, monthOf, monthStart, WEEKDAYS, weekdayIndex } from '../../shared/dates'
 import { BRANDS, type Brand, type DailyVolume } from '../../shared/types'
 import { byBrand, pctChange, ptsChange, sumNullable } from '../../shared/kpi'
@@ -8,7 +7,7 @@ import { useData } from '../state/data'
 import { useRangeAnalytics } from '../lib/useAnalytics'
 import { DEF } from '../lib/definitions'
 import { fmtDate, fmtDateShort, fmtInt, fmtMonth, fmtPct } from '../lib/format'
-import { Badge, Button, Card, PageHeader } from '../components/ui/primitives'
+import { Badge, Card, PageHeader } from '../components/ui/primitives'
 import { DateRangePicker, buildDayPresets, useToday } from '../components/ui/DateRangePicker'
 import { DeltaChip, KpiCard } from '../components/ui/KpiCard'
 import { DataTable } from '../components/ui/DataTable'
@@ -144,11 +143,8 @@ export function DailyReportPage() {
     <>
       <PageHeader
         actions={
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-2">
             {!hasData && <Badge tone="warn">No data for this day</Badge>}
-            <Button variant="ghost" aria-label="Previous day" disabled={date <= earliestDate} onClick={() => setDate(addDays(date, -1))}>
-              <ChevronLeft size={16} />
-            </Button>
             <DateRangePicker
               mode="single"
               value={{ from: date, to: date }}
@@ -162,9 +158,6 @@ export function DailyReportPage() {
                 setDayPreset(id)
               }}
             />
-            <Button variant="ghost" aria-label="Next day" disabled={date >= today} onClick={() => setDate(addDays(date, 1))}>
-              <ChevronRight size={16} />
-            </Button>
           </div>
         }
       />
