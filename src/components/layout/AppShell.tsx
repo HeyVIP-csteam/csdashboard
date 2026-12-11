@@ -15,7 +15,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { can } = useSession()
   return (
     <div className="flex h-full flex-col bg-navy-900 text-navy-300">
-      <div className="flex items-center gap-2 px-5 pb-6 pt-5">
+      <div className="mb-5 flex h-[65px] shrink-0 items-center gap-2 border-b border-white/20 px-5">
         <img src={`${import.meta.env.BASE_URL}heyvip-logo.webp`} alt="HeyVIP" className="h-9 w-auto" />
         <span className="h-5 w-px bg-white/20" aria-hidden />
         <span className="text-[13px] font-semibold tracking-wide text-white">Dashboard</span>
