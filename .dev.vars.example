@@ -1,0 +1,6 @@
+# Copy to .dev.vars for local development. .dev.vars is git-ignored.
+# Real values go into Cloudflare with: wrangler secret put <NAME>
+# (Phase 3) Google service account JSON key, as a single line
+GOOGLE_SA_KEY=
+# (Phase 7) Random 32+ byte secret used to sign session cookies
+SESSION_SECRET=

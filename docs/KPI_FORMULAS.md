@@ -1,0 +1,33 @@
+# KPI formulas
+
+All formulas live in `shared/kpi.ts`; the dashboard and the reports use the same code.
+`null` means "no data recorded" and is shown as **N/A**. It is never treated as 0.
+
+| Metric | Formula | Aggregation |
+|---|---|---|
+| Total conversations | agent-assigned + bot-only | sum over days × brands |
+| Agent-handled | "Chat Assigned to Agent" | sum |
+| Bot-handled | "Chat Not assigned to Agent (Only By Bot)" | sum |
+| Automation rate | bot ÷ (bot + agent) | computed from the summed totals, never averaged |
+| Avg per day | total ÷ days with data | days not yet entered are excluded |
+| FRT / MRT / AHT | Σ(weekly value × weekly chats) ÷ Σ(weekly chats) | weeks with 0 chats or no value are excluded |
+| CSAT (rating rate) | Σ(weekly rate × weekly chats) ÷ Σ(weekly chats) | same weighting |
+| QA mistakes | count of findings | by finding date |
+| QA per 1,000 chats | findings ÷ CX agent-assigned chats × 1000 | same dates |
+| Est. agent time saved | bot-only chats × team AHT ÷ 3600 | labelled as an estimate |
+| % change | (current − previous) ÷ previous | null if previous is 0 or missing |
+| Rate change | (current − previous) × 100, in points | |
+
+## Periods
+
+- **Previous period** = the same number of days immediately before the selected range.
+- **Relative presets** (last 7/30 days, this month…) end on the latest day that has data,
+  so days not yet entered never count as zero.
+- **Agent weeks in a range** = reporting weeks lying fully inside it; for ranges shorter
+  than a week (Daily Report) the week containing the day is used.
+
+## Why weighting matters
+
+The skill sheet's monthly figure averages the four weeks equally and counts an empty week as 0.
+Example (November 2026): an agent with FRT 21 s (1,276 chats) and 22 s (418 chats) in weeks 1–2
+and no chats in weeks 3–4 shows **10 s** in the sheet. The weighted figure is **21 s**.

@@ -1,0 +1,47 @@
+# Development checklist
+
+## Phase 1 — Inspection & architecture ✅
+- [x] Inspect repository and environment
+- [x] Architecture, infrastructure and cost proposal
+- [x] Read the three INR sheets; data dictionary; data quality findings
+
+## Phase 2 — Premium UI (in progress)
+- [x] Project scaffold: Vite + React + TypeScript + Tailwind + Recharts + Lucide, Hono Worker
+- [x] Layout: navy sidebar, light workspace, responsive drawer on mobile
+- [x] Global date presets/custom range with previous-period comparison; brand filter
+- [x] Freshness badge (demo / live / cached / stale) and demo-data banner
+- [x] Centralised KPI formulas (`shared/kpi.ts`) with volume weighting and null handling
+- [x] Overview, Daily Report, Peaks & Valleys (daily heatmap), Automation, Agent Performance, QA Mistakes, Chat Categories
+- [x] Data Sources, Management Reports, User Management, Settings (informational until their phases)
+- [ ] Review with the team, adjust design
+
+## Phase 3 — Google Sheets integration
+- [ ] Service account auth in the Worker (WebCrypto JWT)
+- [ ] D1 schema and migrations
+- [ ] Parsers for the three existing layouts (month tabs, week blocks, header lookup)
+- [ ] Data checks: year mismatch, future-day zeros, CSAT entered as %, #REF!/#N/A
+- [ ] Data Source management UI: add/edit/disable/remove, test connection
+- [ ] Import 2026 history
+
+## Phase 4 — Automatic sync
+- [ ] Cron trigger, per-source interval, manual refresh, retries, change detection
+- [ ] Freshness states end-to-end; never show stale data as fresh
+
+## Phase 5 — Analytics engine
+- [ ] Analytics API backed by D1; UI switches from demo to real data
+- [ ] Verify numbers against the sheets (sample checks)
+
+## Phase 6 — HTML report generator
+- [ ] 7 report types, preview, standalone offline HTML, print/PDF, snapshots
+
+## Phase 7 — Authentication & access control
+- [ ] Email + password login, sessions, Admin / Management roles enforced in the API
+- [ ] Permission tests
+
+## Phase 8 — Testing & deployment
+- [ ] GitHub → Cloudflare continuous deployment
+- [ ] Production deploy (only after Phase 7 passes)
+
+## Open items from the team
+- [ ] Outsource agent data (pending)
+- [ ] GitHub write access for Claude on `HeyVIP-csteam/csdashboard`
