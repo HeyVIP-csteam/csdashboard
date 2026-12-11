@@ -62,7 +62,7 @@ export function DataTable<T>({ rows, columns, rowKey, defaultSort, searchable, s
               {columns.map((c) => {
                 const active = sort?.key === c.key
                 return (
-                  <th key={c.key} scope="col" className={clsx('whitespace-nowrap border-b-2 border-r border-b-line-strong border-r-line px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-ink-2 last:border-r-0', c.align === 'right' ? 'text-right' : 'text-left')}>
+                  <th key={c.key} scope="col" className={clsx('whitespace-nowrap border-b-2 border-r border-b-line-strong border-r-line px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-ink-2 last:border-r-0', c.align === 'right' ? 'text-right' : 'text-left', c.className)}>
                     {c.sortValue ? (
                       <button
                         className={clsx('inline-flex items-center gap-1 uppercase tracking-wide hover:text-ink', active && 'text-ink')}
