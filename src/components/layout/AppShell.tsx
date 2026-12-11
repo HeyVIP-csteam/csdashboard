@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { Database, Menu, X } from 'lucide-react'
+import { Database, Loader2, Menu, RefreshCw, X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useSession } from '../../state/session'
@@ -58,16 +58,25 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 /** Shown on analytics pages until Google Sheets data has been synced. */
 function NoDataState() {
   const { can } = useSession()
+  const { refresh, syncing, dataset } = useData()
+  const err = dataset.freshness.lastError
   return (
     <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line-strong bg-surface px-6 py-20 text-center">
       <Database size={28} className="mb-3 text-ink-3" />
       <p className="text-[15px] font-semibold text-ink">No data yet</p>
-      <p className="mt-1 text-[13px] text-ink-3">{can('manageSources') ? 'Connect the INR Google Sheets to start.' : 'An Owner or Admin needs to connect the Google Sheets.'}</p>
-      {can('manageSources') && (
-        <Link to="/sources" className="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-[13px] font-semibold text-white shadow-sm hover:bg-accent-strong">
-          <Database size={14} /> Go to Data Sources
-        </Link>
-      )}
+      {err ? <p className="mt-1 max-w-xl text-[13px] text-bad">{err}</p> : <p className="mt-1 text-[13px] text-ink-3">Connect the Google Sheets in Data Sources, then press Refresh.</p>}
+      <div className="mt-5 flex gap-2">
+        {can('runSync') && (
+          <button onClick={refresh} disabled={syncing} className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-[13px] font-semibold text-white shadow-sm hover:bg-accent-strong disabled:opacity-60">
+            <RefreshCw size={14} className={syncing ? 'animate-spin' : undefined} /> {syncing ? 'Refreshing…' : 'Refresh now'}
+          </button>
+        )}
+        {can('manageSources') && (
+          <Link to="/sources" className="inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-4 py-2 text-[13px] font-semibold text-ink hover:bg-canvas">
+            <Database size={14} /> Data Sources
+          </Link>
+        )}
+      </div>
     </div>
   )
 }
@@ -75,11 +84,12 @@ function NoDataState() {
 export function AppShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
   const { pathname } = useLocation()
-  const { isEmpty } = useData()
+  const { isEmpty, loading } = useData()
   const current = ALL_ITEMS.find((i) => (i.path === '/' ? pathname === '/' : pathname.startsWith(i.path)))
 
   useEffect(() => setOpen(false), [pathname])
-  const showEmpty = isEmpty && !!current && ANALYTICS_PATHS.has(current.path)
+  const showEmpty = isEmpty && !loading && !!current && ANALYTICS_PATHS.has(current.path)
+  const showLoading = loading && !!current && ANALYTICS_PATHS.has(current.path)
 
   return (
     <div className="flex h-full">
@@ -114,11 +124,20 @@ export function AppShell({ children }: { children: ReactNode }) {
             <FreshnessBadge />
             <div className="flex flex-wrap items-center gap-2">
               <div id="page-toolbar" className="contents" />
-              {current?.filters && !showEmpty && <FilterBar brand={current.filters === 'all'} />}
+              {current?.filters && !showEmpty && !showLoading && <FilterBar brand={current.filters === 'all'} team={!!current.team} />}
             </div>
           </div>
         </header>
-        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6 lg:py-8">{showEmpty ? <NoDataState /> : children}</main>
+        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6 lg:py-8">{showLoading ? (
+            <div className="flex items-center justify-center gap-2 py-24 text-xs text-ink-3">
+              <Loader2 size={16} className="animate-spin" /> Loading data…
+            </div>
+          ) : showEmpty ? (
+            <NoDataState />
+          ) : (
+            children
+          )}
+        </main>
       </div>
     </div>
   )

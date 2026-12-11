@@ -41,10 +41,15 @@ Pages project → **Settings → Variables and Secrets** → add as **Secret** f
 Never set `APP_ENV=development` in Cloudflare. Production uses `APP_ENV=production`, where every
 protected API route refuses requests until sign-in (Phase 7) exists.
 
-## Scheduled sync (Phase 4)
+## Sync
 
-Pages has no Cron Triggers. Scheduled sync will run from a small companion Worker in this repo that
-calls the same sync code; it is free on the Workers Free plan's cron allowance.
+- **Refresh** (top bar) re-reads every enabled sheet now.
+- **Automatic**: Pages has no Cron Triggers, so freshness is kept on demand. Whenever someone opens
+  the dashboard, the sheet that is most out of date (older than 60 minutes) is refreshed in the
+  background. With nobody using the dashboard nothing is read, which costs nothing.
+- Each sheet is synced in its own request, which keeps every request well inside the Workers Free
+  plan CPU limit (parsing one 12-month sheet takes under 5 ms).
+- A failed sync never deletes data: the pages keep the last good sync and show "Out of date".
 
 ## Local development
 

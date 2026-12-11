@@ -3,7 +3,8 @@ import { Check, ChevronDown, Tag } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { BRANDS, type Brand } from '../../../shared/types'
 import { useFilters } from '../../state/filters'
-import { useData } from '../../state/data'
+import { useData, useHasTeams } from '../../state/data'
+import { Segmented } from '../ui/primitives'
 import { DateRangePicker } from '../ui/DateRangePicker'
 import { BRAND_COLORS } from '../charts/charts'
 
@@ -57,11 +58,23 @@ function BrandFilter() {
   )
 }
 
-export function FilterBar({ brand = true }: { brand?: boolean }) {
-  const { range, presetId, presets, setRange, today } = useFilters()
+export function FilterBar({ brand = true, team = false }: { brand?: boolean; team?: boolean }) {
+  const { range, presetId, presets, setRange, today, team: teamValue, setTeam } = useFilters()
   const { earliestDate } = useData()
+  const hasTeams = useHasTeams()
   return (
     <div className="flex flex-wrap items-center gap-2">
+      {team && hasTeams && (
+        <Segmented
+          value={teamValue}
+          onChange={setTeam}
+          options={[
+            { value: 'all', label: 'All teams' },
+            { value: 'Internal', label: 'Internal' },
+            { value: 'Outsource', label: 'Outsource' },
+          ]}
+        />
+      )}
       {brand && <BrandFilter />}
       <DateRangePicker value={range} presetId={presetId} presets={presets} min={earliestDate} max={today} today={today} onApply={setRange} />
     </div>

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { Permission } from '../shared/permissions'
 import { BrowserRouter, HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell } from './components/layout/AppShell'
-import { DataProvider } from './state/data'
+import { DataProvider, TeamScope } from './state/data'
 import { PreferencesProvider } from './state/preferences'
 import { FilterProvider } from './state/filters'
 import { SessionProvider, useSession } from './state/session'
@@ -35,22 +35,45 @@ function Gate() {
   return (
     <DataProvider>
       <FilterProvider>
-        <AppShell>
-          <Routes>
-            <Route path="/" element={<OverviewPage />} />
-            <Route path="/daily" element={<DailyReportPage />} />
-            <Route path="/peaks" element={<PeaksPage />} />
-            <Route path="/automation" element={<AutomationPage />} />
-            <Route path="/sla" element={<SlaPage />} />
-            <Route path="/agents" element={<Navigate to="/sla" replace />} />
-            <Route path="/qa" element={<QaPage />} />
-            <Route path="/reports" element={<ReportsPage />} />
-            <Route path="/sources" element={<RequirePermission permission="manageSources"><DataSourcesPage /></RequirePermission>} />
-            <Route path="/users" element={<RequirePermission permission="manageUsers"><UsersPage /></RequirePermission>} />
-            <Route path="/settings" element={<RequirePermission permission="manageSettings"><SettingsPage /></RequirePermission>} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </AppShell>
+        <TeamScope>
+          <AppShell>
+            <Routes>
+              <Route path="/" element={<OverviewPage />} />
+              <Route path="/daily" element={<DailyReportPage />} />
+              <Route path="/peaks" element={<PeaksPage />} />
+              <Route path="/automation" element={<AutomationPage />} />
+              <Route path="/sla" element={<SlaPage />} />
+              <Route path="/agents" element={<Navigate to="/sla" replace />} />
+              <Route path="/qa" element={<QaPage />} />
+              <Route path="/reports" element={<ReportsPage />} />
+              <Route
+                path="/sources"
+                element={
+                  <RequirePermission permission="manageSources">
+                    <DataSourcesPage />
+                  </RequirePermission>
+                }
+              />
+              <Route
+                path="/users"
+                element={
+                  <RequirePermission permission="manageUsers">
+                    <UsersPage />
+                  </RequirePermission>
+                }
+              />
+              <Route
+                path="/settings"
+                element={
+                  <RequirePermission permission="manageSettings">
+                    <SettingsPage />
+                  </RequirePermission>
+                }
+              />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </AppShell>
+        </TeamScope>
       </FilterProvider>
     </DataProvider>
   )

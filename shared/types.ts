@@ -58,10 +58,12 @@ export interface QaMistake {
   date: string
   agentName: string
   agentId: string | null
-  type: MistakeType
+  /** One of MISTAKE_TYPES, or the sheet's own text when it is outside the list. */
+  type: MistakeType | (string & {})
   chatRef: string | null
   remark: string | null
   pic: string | null
+  team?: Team
 }
 
 /**
@@ -85,6 +87,8 @@ export interface Dataset {
   agentWeekly: AgentWeekly[]
   mistakes: QaMistake[]
   freshness: Freshness
+  /** Problems found in the sheets during the last sync, e.g. "Jul: 15 CSAT values entered as a percentage". */
+  warnings?: { source: string; message: string }[]
 }
 
 export type Role = 'owner' | 'admin'

@@ -23,6 +23,7 @@ interface Row {
   last_tested_at: string | null
   last_message: string | null
   last_sync_at: string | null
+  last_sync_error?: string | null
   created_at: string
   updated_at: string
 }
@@ -41,6 +42,7 @@ const toSource = (r: Row): DataSource => ({
   lastTestedAt: r.last_tested_at,
   lastMessage: r.last_message,
   lastSyncAt: r.last_sync_at,
+  lastSyncError: r.last_sync_error ?? null,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
 })
@@ -100,7 +102,7 @@ sources.put('/:id', requirePermission('manageSources'), async (c) => {
   const v = validateSourceInput((await readBody(c)) ?? {})
   if (!v.ok) return c.json({ error: 'invalid', errors: v.errors }, 400)
   // Changing which spreadsheet or layout a source points at invalidates its last test.
-  const changedTarget = existing.spreadsheet_id !== v.value.spreadsheetId || existing.kind !== v.value.kind || existing.year !== v.value.year
+  const changedTarget = existing.spreadsheet_id !== v.value.spreadsheetId || existing.kind !== v.value.kind || existing.year !== v.value.year || existing.team !== (v.value.team ?? 'all')
   try {
     await c.env.DB.prepare(
       `UPDATE data_sources SET name = ?, kind = ?, team = ?, spreadsheet_id = ?, year = ?, description = ?, enabled = ?,
@@ -114,6 +116,10 @@ sources.put('/:id', requirePermission('manageSources'), async (c) => {
   } catch (e) {
     if (isUniqueViolation(e)) return c.json(DUPLICATE, 409)
     throw e
+  }
+  if (changedTarget) {
+    // The stored rows came from the old sheet: drop them so the next sync starts clean.
+    await c.env.DB.batch([c.env.DB.prepare('DELETE FROM source_data WHERE source_id = ?').bind(id), c.env.DB.prepare('UPDATE data_sources SET last_sync_at = NULL, last_sync_error = NULL WHERE id = ?').bind(id)])
   }
   const row = await c.env.DB.prepare('SELECT * FROM data_sources WHERE id = ?').bind(id).first<Row>()
   return c.json({ source: toSource(row!) })
@@ -129,7 +135,8 @@ sources.patch('/:id/enabled', requirePermission('manageSources'), async (c) => {
 })
 
 sources.delete('/:id', requirePermission('manageSources'), async (c) => {
-  const res = await c.env.DB.prepare('DELETE FROM data_sources WHERE id = ?').bind(c.req.param('id')).run()
+  const id = c.req.param('id')
+  const [res] = await c.env.DB.batch([c.env.DB.prepare('DELETE FROM data_sources WHERE id = ?').bind(id), c.env.DB.prepare('DELETE FROM source_data WHERE source_id = ?').bind(id)])
   if (!res.meta.changes) return c.json({ error: 'not_found' }, 404)
   return c.json({ ok: true })
 })

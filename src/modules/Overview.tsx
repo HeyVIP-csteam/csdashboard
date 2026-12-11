@@ -24,7 +24,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 export function OverviewPage() {
   const { current: c, prior: p } = useFilteredAnalytics()
   const { dataset } = useData()
-  const { range, brands } = useFilters()
+  const { range, brands, team } = useFilters()
   const year = range.to.slice(0, 4)
 
   const monthly = useMemo(
@@ -89,14 +89,14 @@ export function OverviewPage() {
         </Card>
       </Section>
 
-      <Section title="SLA performance · Internal CX">
+      <Section title={team === 'all' ? 'SLA performance' : `SLA performance · ${team}`}>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <KpiCard icon={<Clock size={14} />} to="/sla" label="Avg first response" value={fmtDuration(c.team.frtSec)} hint={DEF.frt} delta={{ value: secDelta(c.team.frtSec, p.team.frtSec), unit: 'sec', lowerIsBetter: true }} />
           <KpiCard icon={<Clock size={14} />} to="/sla" label="Avg response (MRT)" value={fmtDuration(c.team.mrtSec)} hint={DEF.mrt} delta={{ value: secDelta(c.team.mrtSec, p.team.mrtSec), unit: 'sec', lowerIsBetter: true }} />
           <KpiCard icon={<Clock size={14} />} to="/sla" label="Avg handling time" value={fmtDuration(c.team.ahtSec)} hint={DEF.aht} delta={{ value: secDelta(c.team.ahtSec, p.team.ahtSec), unit: 'sec', lowerIsBetter: true }} />
           <KpiCard icon={<Star size={14} />} to="/sla" label="CSAT (rating rate)" value={fmtPct(c.team.csatRate, 2)} hint={DEF.csat} delta={{ value: ptsChange(c.team.csatRate, p.team.csatRate), unit: 'pts' }} />
         </div>
-        <Card className="mt-4" title="Weekly response times" hint="Internal CX team average per reporting week, weighted by chats.">
+        <Card className="mt-4" title="Weekly response times" hint="Team average per reporting week, weighted by chats.">
           <TrendChart
             data={weeklyTeam}
             xKey="label"

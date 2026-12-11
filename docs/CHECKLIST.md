@@ -33,16 +33,19 @@
 - [x] Data Source management API: add / edit / enable-disable / remove / test connection
 - [x] Data Sources page: paste link or ID, report type, year, Save & connect, status, inline remove confirm
 - [x] Connection test reads only title + tab names and checks required tabs per report type
-- [ ] Parsers for the three existing layouts (month tabs, week blocks, header lookup)
-- [ ] Data checks: year mismatch, future-day zeros, CSAT entered as %, #REF!/#N/A
-- [ ] Import 2026 history
+- [x] Parsers for the three existing layouts (`shared/parsers.ts`: month tabs, week blocks, columns found by header text)
+- [x] Data checks reported as data notes: year mismatch, all-zero placeholder days, CSAT entered as %, unknown mistake types
+- [x] Internal / Outsource team per sheet; team switch on Overview, SLA and QA
+- [x] Verified against the 2026 sheets: Nov CX agent chats 43,449 = sheet total = Skill report total
 
 ## Phase 4 — Automatic sync
-- [ ] Cron trigger, per-source interval, manual refresh, retries, change detection
-- [ ] Freshness states end-to-end; never show stale data as fresh
+- [x] Refresh button (top bar): syncs every enabled sheet, one request each
+- [x] Automatic: opening the dashboard refreshes the most out-of-date sheet in the background (> 60 min old, retry after 10 min)
+- [x] A failed sync keeps the last good data; freshness shows "Out of date" with the reason
+- [x] Sync log (`GET /api/sync/log`)
 
 ## Phase 5 — Analytics engine
-- [ ] Analytics API backed by D1; UI switches from demo to real data
+- [x] `/api/data` backed by D1; every page reads real data
 - [ ] Verify numbers against the sheets (sample checks)
 
 ## Phase 6 — HTML report generator

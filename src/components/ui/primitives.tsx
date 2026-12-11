@@ -107,7 +107,7 @@ export function Hint({ text }: { text: string }) {
   return (
     <span className="group relative inline-flex align-middle">
       <Info size={13} className="text-ink-3" aria-label={text} />
-      <span role="tooltip" className="pointer-events-none absolute left-1/2 top-5 z-30 hidden w-64 -translate-x-1/2 rounded-lg bg-navy-900 px-3 py-2 text-[11px] font-normal leading-relaxed text-white shadow-pop group-hover:block">
+      <span role="tooltip" className="pointer-events-none absolute left-1/2 top-5 z-30 hidden w-64 -translate-x-1/2 rounded-lg bg-navy-900 px-3 py-2 text-[11px] font-normal leading-relaxed whitespace-pre-line text-white shadow-pop group-hover:block">
         {text}
       </span>
     </span>

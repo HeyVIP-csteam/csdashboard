@@ -70,6 +70,8 @@ export interface DataSource {
   lastTestedAt: string | null
   lastMessage: string | null
   lastSyncAt: string | null
+  /** Why the last sync of this sheet failed; null after a good sync. */
+  lastSyncError?: string | null
   createdAt: string
   updatedAt: string
 }

@@ -24,6 +24,7 @@ import {
 import { SOURCE_KINDS, TEAMS, spreadsheetUrl, type DataSource, type SourceKind, type SourceStatus, type Team } from '../../shared/sources'
 import { ApiError, detectMode, sourcesClient, type ApiMode, type SetupInfo } from '../lib/sourcesApi'
 import { fmtTimestamp } from '../lib/format'
+import { useData } from '../state/data'
 import { Badge, Button, Card, EmptyState, Hint, PageHeader, Segmented, inputClass } from '../components/ui/primitives'
 
 const STATUS: Record<
@@ -194,7 +195,9 @@ function SourceCard({ s, client, onSaved, onRemoved }: { s: DataSource; client: 
       await test()
     })
 
-  const message = error ?? (s.status === 'error' || s.status === 'warning' ? s.lastMessage : null)
+  const message = error ?? (s.status === 'error' || s.status === 'warning' ? s.lastMessage : null) ?? s.lastSyncError ?? null
+  const { dataset, syncing } = useData()
+  const notes = (dataset.warnings ?? []).filter((w) => w.source === s.id).map((w) => w.message)
 
   return (
     <div className={clsx(cardClass, !s.enabled && 'opacity-70')}>
@@ -245,8 +248,15 @@ function SourceCard({ s, client, onSaved, onRemoved }: { s: DataSource; client: 
           {message ? (
             <p className={clsx('mt-1', error || s.status === 'error' ? 'text-bad' : 'text-warn')}>{message}</p>
           ) : (
-            <p className="mt-1 text-ink-2">{s.lastTestedAt ? `Checked ${fmtTimestamp(s.lastTestedAt)}` : 'Not checked yet'}</p>
+            <p className="mt-1 text-ink-2">{s.lastSyncAt ? `Synced ${fmtTimestamp(s.lastSyncAt)}` : syncing ? 'Syncing…' : s.lastTestedAt ? 'Not synced yet' : 'Not checked yet'}</p>
           )}
+        </div>
+      )}
+
+      {notes.length > 0 && !editing && (
+        <div className="flex items-center gap-1.5 text-[11px] font-medium text-warn">
+          <TriangleAlert size={12} /> {notes.length} data {notes.length === 1 ? 'note' : 'notes'}
+          <Hint text={notes.join('\n')} />
         </div>
       )}
 

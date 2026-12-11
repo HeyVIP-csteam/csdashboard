@@ -194,9 +194,10 @@ export interface AgentSummary {
 export function summariseAgents(rows: AgentWeekly[]): AgentSummary[] {
   const map = new Map<string, AgentWeekly[]>()
   for (const r of rows) {
-    const list = map.get(r.agentId)
+    const key = `${r.team}|${r.agentId}`
+    const list = map.get(key)
     if (list) list.push(r)
-    else map.set(r.agentId, [r])
+    else map.set(key, [r])
   }
   return [...map.values()].map((list) => teamSummary(list, list[0]))
 }

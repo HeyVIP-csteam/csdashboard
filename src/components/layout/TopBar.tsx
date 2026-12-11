@@ -1,9 +1,10 @@
 import clsx from 'clsx'
-import { CalendarDays, Check, ChevronDown, LogOut, Moon, Settings as SettingsIcon, Sun } from 'lucide-react'
+import { CalendarDays, Check, ChevronDown, LogOut, Moon, RefreshCw, Settings as SettingsIcon, Sun } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ROLE_LABELS } from '../../../shared/permissions'
 import type { Role } from '../../../shared/types'
+import { useData } from '../../state/data'
 import { CLOCK_ZONES, usePreferences } from '../../state/preferences'
 import { useSession } from '../../state/session'
 
@@ -167,11 +168,36 @@ function UserMenu() {
   )
 }
 
+const timeOnly = (iso: string | null) => (iso ? new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso)) : null)
+
+/** Re-reads every enabled Google Sheet now. The data also refreshes by itself every hour. */
+function RefreshButton() {
+  const { mode, can } = useSession()
+  const { refresh, syncing, progress, syncErrors, dataset } = useData()
+  if (mode !== 'signedIn' || !can('runSync')) return null
+  const f = dataset.freshness
+  const failed = syncErrors.length > 0 || !!f.lastError
+  const sub = syncing ? (progress ? `${progress.done}/${progress.total} sheets` : 'Starting…') : failed ? 'Needs attention' : f.lastSuccessfulSync ? `Synced ${timeOnly(f.lastSuccessfulSync)}` : 'Not synced yet'
+  const title = [...syncErrors, ...(syncErrors.length ? [] : f.lastError ? [f.lastError] : [])].join('\n') || 'Read the latest data from Google Sheets'
+  return (
+    <button type="button" onClick={refresh} disabled={syncing} title={title} className={clsx(shell, 'gap-2.5 px-3 hover:bg-canvas disabled:cursor-wait')}>
+      <span className={clsx('flex h-8 w-8 items-center justify-center rounded-lg', failed && !syncing ? 'bg-bad-soft text-bad' : 'bg-accent-soft text-accent')}>
+        <RefreshCw size={15} className={clsx(syncing && 'animate-spin')} />
+      </span>
+      <span className="hidden text-left leading-tight md:block">
+        <span className="block text-[13px] font-semibold text-ink">{syncing ? 'Refreshing' : 'Refresh'}</span>
+        <span className={clsx('block text-[11px]', failed && !syncing ? 'text-bad' : 'text-ink-3')}>{sub}</span>
+      </span>
+    </button>
+  )
+}
+
 export function TopBarControls() {
   const now = useNow()
   const { clockZone } = usePreferences()
   return (
     <div className="flex items-center gap-2">
+      <RefreshButton />
       <DateCard now={now} zone={clockZone} />
       <ClockCard now={now} />
       <ThemeToggle />

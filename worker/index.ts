@@ -2,10 +2,11 @@
  * API entry point (Hono). Served on Cloudflare Pages through functions/api/[[path]].ts.
  *
  * Routes:
- *   /api/health, /api/meta      public
+ *   /api/health                 public
  *   /api/auth/*                 sign-in, first-Owner setup, setup links
  *   /api/users/*                User Management (Owner)
  *   /api/sources/*              Data Sources (Owner, Admin)
+ *   /api/data, /api/sync/*      synced dashboard data and Refresh
  * Every protected route checks the signed-in user's role on the server.
  */
 import { Hono } from 'hono'
@@ -15,6 +16,7 @@ import { auth } from './auth'
 import type { AppEnv } from './env'
 import { ensureSchema } from './schema'
 import { sources } from './sources'
+import { data } from './sync'
 import { users } from './users'
 
 const app = new Hono<AppEnv>()
@@ -38,12 +40,11 @@ app.use('/api/*', async (c, next) => {
   await next()
 })
 
-/** Tells the UI where its data comes from. Real data arrives once sources are synced. */
-app.get('/api/meta', (c) => c.json({ freshness: { status: 'none', lastSuccessfulSync: null, lastAttempt: null, lastError: null } }))
 
 app.route('/api/auth', auth)
 app.route('/api/users', users)
 app.route('/api/sources', sources)
+app.route('/api', data)
 
 app.notFound((c) => c.json({ error: 'not_found' }, 404))
 app.onError((err, c) => {

@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import { previousPeriod, type DateRange } from '../../shared/dates'
-import type { Brand } from '../../shared/types'
+import type { Brand, Team } from '../../shared/types'
 import { buildRangePresets, useToday, type PresetOption } from '../components/ui/DateRangePicker'
 
 /**
@@ -15,6 +15,9 @@ interface FilterState {
   previous: DateRange
   today: string
   brands: Brand[] // empty = all brands
+  /** Agent team for SLA and QA figures; 'all' = both teams. */
+  team: Team | 'all'
+  setTeam: (t: Team | 'all') => void
   setRange: (r: DateRange, presetId: string | null) => void
   setBrands: (b: Brand[]) => void
 }
@@ -27,6 +30,7 @@ export function FilterProvider({ children }: { children: ReactNode }) {
   const [presetId, setPresetId] = useState<string | null>('last30')
   const [custom, setCustom] = useState<DateRange>(() => presets.find((p) => p.id === 'last30')!.range)
   const [brands, setBrands] = useState<Brand[]>([])
+  const [team, setTeam] = useState<Team | 'all'>('all')
 
   const value = useMemo<FilterState>(() => {
     const fromPreset = presets.find((p) => p.id === presetId)
@@ -38,6 +42,8 @@ export function FilterProvider({ children }: { children: ReactNode }) {
       previous: previousPeriod(range),
       today,
       brands,
+      team,
+      setTeam,
       setRange: (r, id) => {
         const ordered = r.from <= r.to ? r : { from: r.to, to: r.from }
         const match = presets.find((p) => p.id === id && p.range.from === ordered.from && p.range.to === ordered.to)
@@ -46,7 +52,7 @@ export function FilterProvider({ children }: { children: ReactNode }) {
       },
       setBrands,
     }
-  }, [presetId, presets, custom, brands, today])
+  }, [presetId, presets, custom, brands, team, today])
 
   return <FilterContext.Provider value={value}>{children}</FilterContext.Provider>
 }

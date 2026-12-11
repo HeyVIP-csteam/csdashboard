@@ -23,6 +23,24 @@ const STATEMENTS = [
     updated_at        TEXT NOT NULL
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_sources_unique ON data_sources (spreadsheet_id, kind, year)`,
+  `CREATE TABLE IF NOT EXISTS source_data (
+    source_id   TEXT PRIMARY KEY,
+    rows_json   TEXT NOT NULL,
+    warnings    TEXT NOT NULL DEFAULT '[]',
+    row_count   INTEGER NOT NULL DEFAULT 0,
+    synced_at   TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS sync_log (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    source_id   TEXT NOT NULL,
+    started_at  TEXT NOT NULL,
+    finished_at TEXT NOT NULL,
+    ok          INTEGER NOT NULL,
+    trigger     TEXT NOT NULL,
+    row_count   INTEGER NOT NULL DEFAULT 0,
+    message     TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_sync_log_time ON sync_log (finished_at)`,
   `CREATE TABLE IF NOT EXISTS users (
     id            TEXT PRIMARY KEY,
     email         TEXT NOT NULL UNIQUE,
@@ -56,7 +74,11 @@ const STATEMENTS = [
 ]
 
 /** Columns added after a table was first created (CREATE IF NOT EXISTS never changes an existing table). */
-const ADDED_COLUMNS: { table: string; column: string; ddl: string }[] = [{ table: 'data_sources', column: 'team', ddl: "ALTER TABLE data_sources ADD COLUMN team TEXT NOT NULL DEFAULT 'all'" }]
+const ADDED_COLUMNS: { table: string; column: string; ddl: string }[] = [
+  { table: 'data_sources', column: 'team', ddl: "ALTER TABLE data_sources ADD COLUMN team TEXT NOT NULL DEFAULT 'all'" },
+  { table: 'data_sources', column: 'last_sync_attempt_at', ddl: 'ALTER TABLE data_sources ADD COLUMN last_sync_attempt_at TEXT' },
+  { table: 'data_sources', column: 'last_sync_error', ddl: 'ALTER TABLE data_sources ADD COLUMN last_sync_error TEXT' },
+]
 
 async function upgrade(db: D1Database): Promise<void> {
   for (const c of ADDED_COLUMNS) {

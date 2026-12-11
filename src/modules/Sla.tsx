@@ -244,7 +244,7 @@ export function SlaPage() {
             {[...activeAgents]
               .sort((a, b) => (b.frtSec ?? 0) - (a.frtSec ?? 0))
               .map((a) => (
-                <li key={a.agentId} className="grid grid-cols-[minmax(0,9rem)_1fr] items-center gap-3 text-xs">
+                <li key={`${a.team}|${a.agentId}`} className="grid grid-cols-[minmax(0,9rem)_1fr] items-center gap-3 text-xs">
                   <span className="truncate text-ink-2" title={a.agentName}>
                     {a.agentName}
                   </span>
@@ -301,10 +301,11 @@ export function SlaPage() {
                 </thead>
                 <tbody>
                   {rows.map((a) => {
-                    const isOpen = open.has(a.agentId)
-                    const weeks = c.weeks.filter((w) => w.agentId === a.agentId).sort((x, y) => x.weekStart.localeCompare(y.weekStart))
+                    const key = `${a.team}|${a.agentId}`
+                    const isOpen = open.has(key)
+                    const weeks = c.weeks.filter((w) => w.agentId === a.agentId && w.team === a.team).sort((x, y) => x.weekStart.localeCompare(y.weekStart))
                     return (
-                      <Fragment key={a.agentId}>
+                      <Fragment key={key}>
                         <tr className={clsx('border-b border-line-strong/70 even:bg-canvas/40 hover:bg-accent-soft/50', isOpen && 'bg-accent-soft/40')}>
                           <td className="border-r border-line px-1 text-center">
                             <button
@@ -313,8 +314,8 @@ export function SlaPage() {
                               aria-label={`${isOpen ? 'Hide' : 'Show'} monthly figures for ${a.agentName}`}
                               onClick={() => setOpen((prev) => {
                                 const next = new Set(prev)
-                                if (next.has(a.agentId)) next.delete(a.agentId)
-                                else next.add(a.agentId)
+                                if (next.has(key)) next.delete(key)
+                                else next.add(key)
                                 return next
                               })}
                               className="rounded p-1 text-ink-3 hover:bg-canvas hover:text-ink"
@@ -325,7 +326,7 @@ export function SlaPage() {
                           <td className={clsx(td, 'font-medium text-accent')}>{a.agentId}</td>
                           <td className={clsx(td, 'font-semibold text-ink')}>{a.agentName}</td>
                           <td className={td}>
-                            <Badge>{a.team === 'Internal' ? 'CX' : a.team}</Badge>
+                            <Badge>{a.team}</Badge>
                           </td>
                           <td className={clsx(td, 'text-right')}>{fmtInt(a.chats)}</td>
                           <td className={clsx(td, 'text-right')}>

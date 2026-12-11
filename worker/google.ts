@@ -109,3 +109,28 @@ export function serviceAccountEmail(rawKey: string | undefined): string | null {
     return null
   }
 }
+
+export type SheetCell = string | number | boolean
+export interface ValueRange {
+  range: string
+  values?: SheetCell[][]
+}
+
+/**
+ * Reads cell values for several ranges in one request. Values come back
+ * unformatted (numbers as numbers, dates as serial numbers) so the parsers do
+ * not depend on how a cell happens to be formatted in the sheet.
+ */
+export async function batchGetValues(rawKey: string | undefined, spreadsheetId: string, ranges: string[]): Promise<ValueRange[]> {
+  if (!ranges.length) return []
+  const { token, email } = await getAccessToken(rawKey)
+  const params = new URLSearchParams({ valueRenderOption: 'UNFORMATTED_VALUE', dateTimeRenderOption: 'SERIAL_NUMBER', majorDimension: 'ROWS' })
+  for (const r of ranges) params.append('ranges', r)
+  const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values:batchGet?${params}`, { headers: { Authorization: `Bearer ${token}` } })
+  if (res.status === 403) throw new GoogleApiError(`No access. Share the spreadsheet with ${email} as Viewer.`, 403)
+  if (res.status === 404) throw new GoogleApiError('Spreadsheet not found. Check the link or ID.', 404)
+  if (res.status === 429) throw new GoogleApiError('Google is rate-limiting requests. Try again in a minute.', 429)
+  if (!res.ok) throw new GoogleApiError(`Google Sheets returned an error (HTTP ${res.status}).`, res.status)
+  const json = (await res.json()) as { valueRanges?: ValueRange[] }
+  return json.valueRanges ?? []
+}
