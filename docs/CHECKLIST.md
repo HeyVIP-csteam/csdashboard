@@ -52,7 +52,8 @@
 - [ ] Permission tests
 
 ## Phase 8 — Testing & deployment
-- [ ] GitHub → Cloudflare continuous deployment
+- [x] Cloudflare Pages project config (wrangler.jsonc, Pages Function for /api, D1 binding, auto schema)
+- [ ] GitHub → Cloudflare Pages continuous deployment verified
 - [ ] Production deploy (only after Phase 7 passes)
 
 ## Open items from the team

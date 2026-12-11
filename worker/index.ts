@@ -1,5 +1,5 @@
 /**
- * Cloudflare Worker entry point.
+ * API entry point (Hono). Served on Cloudflare Pages through functions/api/[[path]].ts.
  *
  * Phase 3 (in progress): Data Source Management API backed by D1.
  * Later phases add sync (4), analytics API (5), report snapshots (6) and real
@@ -8,6 +8,7 @@
 import { Hono } from 'hono'
 import type { AppEnv } from './env'
 import { sources } from './sources'
+import { ensureSchema } from './schema'
 
 const app = new Hono<AppEnv>()
 
@@ -30,6 +31,14 @@ app.get('/api/meta', (c) =>
   }),
 )
 
+app.use('/api/sources/*', async (c, next) => {
+  await ensureSchema(c.env.DB)
+  await next()
+})
+app.use('/api/sources', async (c, next) => {
+  await ensureSchema(c.env.DB)
+  await next()
+})
 app.route('/api/sources', sources)
 
 app.notFound((c) => c.json({ error: 'not_found' }, 404))

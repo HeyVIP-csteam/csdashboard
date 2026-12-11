@@ -1,17 +1,12 @@
 {
-  // Cloudflare Worker: serves the built React app (./dist) and the /api routes.
-  // Secrets (Google service account key, session secret) are NEVER stored here —
-  // set them with `wrangler secret put <NAME>`. See docs/ENVIRONMENT.md.
+  // Cloudflare Pages project: serves the built React app (./dist) and the
+  // /api routes (functions/api). Secrets (Google service account key, session
+  // secret) are NEVER stored here — add them in the Pages project settings.
+  // See docs/DEPLOYMENT.md.
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "cs-intelligence-dashboard",
-  "main": "worker/index.ts",
+  "name": "heyvip-csdashboard",
+  "pages_build_output_dir": "./dist",
   "compatibility_date": "2026-12-01",
-  "assets": {
-    "directory": "./dist",
-    "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
-  },
-  "observability": { "enabled": true },
   // APP_ENV defaults to production (protected routes fail closed).
   // Local development overrides it in .dev.vars with APP_ENV=development.
   "vars": {
@@ -27,5 +22,4 @@
       "migrations_dir": "migrations"
     }
   ]
-  // Phase 4: Cron Triggers will be added here.
 }

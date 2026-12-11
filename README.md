@@ -11,7 +11,7 @@ Sheets, with standalone HTML management reports.
 ## Stack
 
 - **Frontend:** React, TypeScript, Vite, Tailwind CSS, Recharts, Lucide
-- **Backend:** one Cloudflare Worker (Hono) serving the built app and `/api/*`
+- **Hosting:** Cloudflare Pages — static app plus a Pages Function running the Hono API (`/api/*`)
 - **Data (from Phase 3):** Google Sheets API via a service account → Cloudflare D1, Cron Triggers
 
 ## Project structure
@@ -23,7 +23,8 @@ src/         React app
   components/layout · ui · charts
   state/     Data, filters, session
   data/      Demo dataset (development only)
-worker/      Cloudflare Worker (API)
+worker/      API (Hono), served by functions/api/[[path]].ts on Cloudflare Pages
+functions/   Cloudflare Pages Functions
 docs/        Data dictionary, KPI formulas, environment, checklist
 ```
 
@@ -32,7 +33,7 @@ docs/        Data dictionary, KPI formulas, environment, checklist
 ```bash
 npm install
 npm run dev          # UI at http://localhost:5173
-npm run dev:worker   # API at http://localhost:8787 (proxied under /api)
+npm run dev:worker   # built app + API on http://localhost:8787 (run npm run build first)
 npm run typecheck
 npm run build
 ```
@@ -42,7 +43,7 @@ npm run build
 - [Data dictionary](docs/DATA_DICTIONARY.md) — which sheet, tab and cells feed each metric
 - [KPI formulas](docs/KPI_FORMULAS.md)
 - [Environment variables & secrets](docs/ENVIRONMENT.md)
-- [Deployment (GitHub → Cloudflare)](docs/DEPLOYMENT.md)
+- [Deployment (GitHub → Cloudflare Pages)](docs/DEPLOYMENT.md)
 
 ## Rules
 

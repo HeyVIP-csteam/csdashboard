@@ -14,5 +14,5 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
-  "include": ["worker", "shared"]
+  "include": ["worker", "functions", "shared"]
 }

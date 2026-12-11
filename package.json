@@ -5,12 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:worker": "wrangler dev",
+    "dev:worker": "wrangler pages dev dist --port 8787",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b",
     "preview": "vite preview",
-    "deploy": "npm run build && wrangler d1 migrations apply cs-dashboard --remote && wrangler deploy",
-    "deploy:ci": "wrangler d1 migrations apply cs-dashboard --remote && wrangler deploy"
+    "deploy": "npm run build && wrangler pages deploy"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",

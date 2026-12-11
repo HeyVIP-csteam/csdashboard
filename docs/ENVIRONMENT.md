@@ -11,15 +11,6 @@ Nothing secret is ever committed. Secrets are set in Cloudflare with
 | `SESSION_SECRET` | **secret** | 7 | 32+ random bytes for signing session cookies |
 | `DB` | D1 binding | 3 | Configuration, normalised data, sync logs, users, report snapshots |
 
-## First-time Cloudflare setup
-
-```bash
-npx wrangler d1 create cs-dashboard          # paste the returned id into wrangler.jsonc
-npx wrangler d1 migrations apply cs-dashboard --remote
-npx wrangler secret put GOOGLE_SA_KEY        # paste the service account JSON (one line)
-```
-
-Local development uses a local D1 database: `npx wrangler d1 migrations apply cs-dashboard --local`.
-For a local service account, put `GOOGLE_SA_KEY='{…json…}'` (single quotes) in `.dev.vars`.
+Deployment and first-time setup: see [DEPLOYMENT.md](DEPLOYMENT.md).
 
 Bindings and secrets will be added to this table as each phase introduces them.
