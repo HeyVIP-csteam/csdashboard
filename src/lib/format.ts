@@ -33,7 +33,8 @@ export function fmtDateShort(date: string): string {
 
 export function fmtMonth(month: string, style: 'short' | 'long' = 'short'): string {
   const [y, m] = month.split('-').map(Number)
-  return new Intl.DateTimeFormat('en-GB', { month: style, year: style === 'long' ? 'numeric' : undefined, timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, 1)))
+  // en-US gives three-letter short months ("Sep", not "Sept"), so every month label is the same width.
+  return new Intl.DateTimeFormat('en-US', { month: style, year: style === 'long' ? 'numeric' : undefined, timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, 1)))
 }
 
 /** Month label with * when the month is still in progress (latest data before month end). */

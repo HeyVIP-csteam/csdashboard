@@ -89,7 +89,7 @@ export function TrendChart<T extends object>({ data, xKey, series, height = 260,
       <ResponsiveContainer width="100%" height={height}>
         <LineChart data={data as object[]} margin={{ top: 6, right: 8, bottom: 0, left: -8 }}>
           <CartesianGrid vertical={false} />
-          <XAxis dataKey={xKey as string} tickLine={false} axisLine={false} tickFormatter={xFormat} minTickGap={24} />
+          <XAxis dataKey={xKey as string} tickLine={false} axisLine={false} tickFormatter={xFormat} {...(data.length <= 12 ? { interval: 0 } : { minTickGap: 24 })} padding={{ left: 12, right: 12 }} />
           <YAxis tickLine={false} axisLine={false} tickFormatter={(v) => axisFormat(v)} width={52} />
           <Tooltip cursor={{ stroke: 'var(--color-line-strong)', strokeWidth: 1 }} content={(p) => <ChartTooltip {...(p as object)} series={series} valueFormat={valueFormat} labelFormat={labelFormat} />} />
           {series.map((s) => (
