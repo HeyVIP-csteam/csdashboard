@@ -9,7 +9,7 @@ import { DEF } from '../lib/definitions'
 import { fmtDateShort, fmtDate, fmtDuration, fmtInt, fmtMonth, fmtPct } from '../lib/format'
 import { Card, PageHeader } from '../components/ui/primitives'
 import { KpiCard } from '../components/ui/KpiCard'
-import { BarList, BRAND_COLORS, SERIES, StackedBars, TrendChart } from '../components/charts/charts'
+import { BarList, BRAND_COLORS, SERIES, TrendChart } from '../components/charts/charts'
 import { DataTable } from '../components/ui/DataTable'
 
 export function OverviewPage() {
@@ -73,7 +73,7 @@ export function OverviewPage() {
 
       <div className="mt-4 grid gap-4 xl:grid-cols-2">
         <Card title={`Monthly volume · ${range.to.slice(0, 4)}`} subtitle="Agent vs bot, all months of the year">
-          <StackedBars data={monthly} xKey="label" valueFormat={fmtInt} series={[{ key: 'agent', label: 'Agent', color: SERIES.agent }, { key: 'bot', label: 'Bot', color: SERIES.bot }]} />
+          <TrendChart data={monthly} xKey="label" valueFormat={fmtInt} series={[{ key: 'total', label: 'Total', color: SERIES.total }, { key: 'agent', label: 'Agent', color: SERIES.agent }, { key: 'bot', label: 'Bot', color: SERIES.bot }]} />
         </Card>
         <Card title="Weekly response times" subtitle="Internal CX team, volume-weighted (seconds)">
           <TrendChart

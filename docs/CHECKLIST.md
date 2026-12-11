@@ -13,15 +13,19 @@
 - [x] Centralised KPI formulas (`shared/kpi.ts`) with volume weighting and null handling
 - [x] Overview, Daily Report, Peaks & Valleys (daily heatmap), Automation, Agent Performance, QA Mistakes, Chat Categories
 - [x] Data Sources, Management Reports, User Management, Settings (informational until their phases)
+- [x] App renamed to HeyVIP CS TEAM REPORT
+- [x] All time-series charts are line charts (rankings stay as bar lists)
 - [x] Roles changed to Owner (full control) and Admin (all except users and system settings)
 - [ ] Review with the team, adjust design
 
-## Phase 3 — Google Sheets integration
-- [ ] Service account auth in the Worker (WebCrypto JWT)
-- [ ] D1 schema and migrations
+## Phase 3 — Google Sheets integration (in progress)
+- [x] Service account auth in the Worker (WebCrypto RS256 JWT, token cache)
+- [x] D1 schema and migrations (`data_sources`)
+- [x] Data Source management API: add / edit / enable-disable / remove / test connection
+- [x] Data Sources page: paste link or ID, report type, year, Save & connect, status, inline remove confirm
+- [x] Connection test reads only title + tab names and checks required tabs per report type
 - [ ] Parsers for the three existing layouts (month tabs, week blocks, header lookup)
 - [ ] Data checks: year mismatch, future-day zeros, CSAT entered as %, #REF!/#N/A
-- [ ] Data Source management UI: add/edit/disable/remove, test connection
 - [ ] Import 2026 history
 
 ## Phase 4 — Automatic sync

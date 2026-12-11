@@ -10,7 +10,7 @@ import { DEF } from '../lib/definitions'
 import { fmtDate, fmtInt, fmtMonth } from '../lib/format'
 import { Card, EmptyState, PageHeader } from '../components/ui/primitives'
 import { KpiCard } from '../components/ui/KpiCard'
-import { BarList, StackedBars } from '../components/charts/charts'
+import { BarList, TrendChart } from '../components/charts/charts'
 import { DataTable } from '../components/ui/DataTable'
 
 export function QaPage() {
@@ -59,7 +59,7 @@ export function QaPage() {
           {m.length ? <BarList items={MISTAKE_TYPES.map((t) => ({ label: t, value: byType.get(t) ?? 0 })).filter((x) => x.value > 0)} format={fmtInt} color="var(--color-s2)" /> : <EmptyState title="No QA findings in this period" />}
         </Card>
         <Card className="xl:col-span-2" title={`Findings per month · ${range.to.slice(0, 4)}`}>
-          <StackedBars data={monthly} xKey="label" valueFormat={fmtInt} series={[{ key: 'count', label: 'QA findings', color: 'var(--color-s2)' }]} />
+          <TrendChart data={monthly} xKey="label" valueFormat={fmtInt} series={[{ key: 'count', label: 'QA findings', color: 'var(--color-s2)' }]} />
         </Card>
       </div>
 

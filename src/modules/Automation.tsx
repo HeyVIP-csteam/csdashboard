@@ -9,7 +9,7 @@ import { DEF } from '../lib/definitions'
 import { fmtDate, fmtDateShort, fmtInt, fmtMonth, fmtPct } from '../lib/format'
 import { Card, PageHeader } from '../components/ui/primitives'
 import { KpiCard } from '../components/ui/KpiCard'
-import { BarList, BRAND_COLORS, SERIES, StackedBars, TrendChart } from '../components/charts/charts'
+import { BarList, BRAND_COLORS, SERIES, TrendChart } from '../components/charts/charts'
 
 export function AutomationPage() {
   const { current: c, prior: p } = useFilteredAnalytics()
@@ -53,7 +53,7 @@ export function AutomationPage() {
 
       <div className="mt-4 grid gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2" title={`Bot vs agent by month · ${range.to.slice(0, 4)}`}>
-          <StackedBars data={monthly} xKey="label" valueFormat={fmtInt} series={[{ key: 'agent', label: 'Agent', color: SERIES.agent }, { key: 'bot', label: 'Bot', color: SERIES.bot }]} />
+          <TrendChart data={monthly} xKey="label" valueFormat={fmtInt} series={[{ key: 'total', label: 'Total', color: SERIES.total }, { key: 'agent', label: 'Agent', color: SERIES.agent }, { key: 'bot', label: 'Bot', color: SERIES.bot }]} />
         </Card>
         <Card title="Formulas">
           <dl className="space-y-3 text-xs">

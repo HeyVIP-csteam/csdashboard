@@ -15,6 +15,15 @@
   "vars": {
     "REPORTING_TZ": "Asia/Taipei",
     "APP_ENV": "development"
-  }
-  // Phase 3+: D1 database binding and Cron Triggers will be added here.
+  },
+  // Create with: npx wrangler d1 create cs-dashboard   — then paste the id below.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "cs-dashboard",
+      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "migrations_dir": "migrations"
+    }
+  ]
+  // Phase 4: Cron Triggers will be added here.
 }

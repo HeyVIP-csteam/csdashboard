@@ -10,7 +10,7 @@ import { fmtDate, fmtDateShort, fmtDuration, fmtInt, fmtPct } from '../lib/forma
 import { Badge, Button, Card, EmptyState, PageHeader, inputClass } from '../components/ui/primitives'
 import { DeltaChip, KpiCard } from '../components/ui/KpiCard'
 import { DataTable } from '../components/ui/DataTable'
-import { BRAND_COLORS, SERIES, StackedBars } from '../components/charts/charts'
+import { BRAND_COLORS, SERIES, TrendChart } from '../components/charts/charts'
 
 export function DailyReportPage() {
   const { latestDate, earliestDate } = useData()
@@ -71,7 +71,7 @@ export function DailyReportPage() {
 
       <div className="mt-4 grid gap-4 xl:grid-cols-5">
         <Card className="xl:col-span-3" title="Last 14 days" subtitle={`Ending ${fmtDate(date)}`}>
-          <StackedBars data={tr.points} xKey="date" xFormat={fmtDateShort} labelFormat={(x) => fmtDate(x)} valueFormat={fmtInt} series={[{ key: 'agent', label: 'Agent', color: SERIES.agent }, { key: 'bot', label: 'Bot', color: SERIES.bot }]} />
+          <TrendChart data={tr.points} xKey="date" xFormat={fmtDateShort} labelFormat={(x) => fmtDate(x)} valueFormat={fmtInt} series={[{ key: 'total', label: 'Total', color: SERIES.total }, { key: 'agent', label: 'Agent', color: SERIES.agent }, { key: 'bot', label: 'Bot', color: SERIES.bot }]} />
         </Card>
         <Card className="xl:col-span-2" title="By brand" subtitle="This day vs previous day">
           <DataTable

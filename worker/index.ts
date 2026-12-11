@@ -1,19 +1,15 @@
 /**
  * Cloudflare Worker entry point.
  *
- * Phase 2: only health/meta endpoints exist and the UI runs on demo data.
- * Later phases add, in this order: Google Sheets sync (3–4), analytics API (5),
- * report snapshots (6), and authentication + role checks on every route (7).
- * Until Phase 7 is done and tested, this app must not be deployed publicly.
+ * Phase 3 (in progress): Data Source Management API backed by D1.
+ * Later phases add sync (4), analytics API (5), report snapshots (6) and real
+ * sign-in (7). Protected routes fail closed in production until Phase 7.
  */
 import { Hono } from 'hono'
+import type { AppEnv } from './env'
+import { sources } from './sources'
 
-export interface Env {
-  REPORTING_TZ: string
-  APP_ENV: string
-}
-
-const app = new Hono<{ Bindings: Env }>()
+const app = new Hono<AppEnv>()
 
 app.use('/api/*', async (c, next) => {
   await next()
@@ -26,7 +22,7 @@ app.get('/api/health', (c) =>
   c.json({ ok: true, env: c.env.APP_ENV, reportingTz: c.env.REPORTING_TZ, time: new Date().toISOString() }),
 )
 
-/** Tells the UI where its data comes from. Until Phase 3 there is no real source. */
+/** Tells the UI where its data comes from. Until Phase 5 dashboards use demo data. */
 app.get('/api/meta', (c) =>
   c.json({
     dataMode: 'demo',
@@ -34,10 +30,12 @@ app.get('/api/meta', (c) =>
   }),
 )
 
+app.route('/api/sources', sources)
+
 app.notFound((c) => c.json({ error: 'not_found' }, 404))
 app.onError((err, c) => {
   console.error('Unhandled API error', err)
-  return c.json({ error: 'internal_error' }, 500)
+  return c.json({ error: 'internal_error', message: 'Something went wrong on the server.' }, 500)
 })
 
 export default app

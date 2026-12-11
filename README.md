@@ -1,4 +1,4 @@
-# INR CS Intelligence Dashboard
+# HeyVIP CS TEAM REPORT
 
 Customer service analytics for the INR team: conversation volume, automation, peaks and
 valleys, agent performance, QA mistakes and chat categories — read from the team's Google

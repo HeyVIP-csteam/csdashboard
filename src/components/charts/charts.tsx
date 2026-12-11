@@ -1,4 +1,4 @@
-import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { fmtCompact } from '../../lib/format'
 
 export interface SeriesDef {
@@ -96,44 +96,6 @@ export function TrendChart<T extends object>({ data, xKey, series, height = 260,
             <Line key={s.key} type="monotone" dataKey={s.key} name={s.label} stroke={s.color} strokeWidth={2} dot={false} activeDot={{ r: 4, strokeWidth: 2, stroke: '#fff' }} connectNulls={false} isAnimationActive={false} />
           ))}
         </LineChart>
-      </ResponsiveContainer>
-    </div>
-  )
-}
-
-export function StackedBars<T extends object>({ data, xKey, series, height = 260, valueFormat = fmtCompact, xFormat, labelFormat, stacked = true }: {
-  data: T[]
-  xKey: keyof T & string
-  series: SeriesDef[]
-  height?: number
-  valueFormat?: Fmt
-  xFormat?: (v: string) => string
-  labelFormat?: (l: string) => string
-  stacked?: boolean
-}) {
-  return (
-    <div>
-      <Legend series={series} />
-      <ResponsiveContainer width="100%" height={height}>
-        <BarChart data={data as object[]} margin={{ top: 6, right: 8, bottom: 0, left: -8 }} barCategoryGap="28%">
-          <CartesianGrid vertical={false} />
-          <XAxis dataKey={xKey as string} tickLine={false} axisLine={false} tickFormatter={xFormat} />
-          <YAxis tickLine={false} axisLine={false} tickFormatter={(v) => fmtCompact(v)} width={52} />
-          <Tooltip cursor={{ fill: 'rgba(15,23,42,0.04)' }} content={(p) => <ChartTooltip {...(p as object)} series={series} valueFormat={valueFormat} labelFormat={labelFormat} />} />
-          {series.map((s, i) => (
-            <Bar
-              key={s.key}
-              dataKey={s.key}
-              name={s.label}
-              stackId={stacked ? 'a' : undefined}
-              fill={s.color}
-              stroke="#fff"
-              strokeWidth={stacked ? 1 : 0}
-              radius={!stacked || i === series.length - 1 ? [4, 4, 0, 0] : 0}
-              isAnimationActive={false}
-            />
-          ))}
-        </BarChart>
       </ResponsiveContainer>
     </div>
   )

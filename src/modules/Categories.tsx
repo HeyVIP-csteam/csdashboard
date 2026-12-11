@@ -8,7 +8,7 @@ import { useFilters } from '../state/filters'
 import { fmtInt, fmtMonth, fmtPct } from '../lib/format'
 import { Card, EmptyState, PageHeader } from '../components/ui/primitives'
 import { KpiCard } from '../components/ui/KpiCard'
-import { BarList, StackedBars } from '../components/charts/charts'
+import { BarList, TrendChart } from '../components/charts/charts'
 import { DataTable } from '../components/ui/DataTable'
 
 const CAT_COLORS = ['var(--color-s1)', 'var(--color-s2)', 'var(--color-s3)', 'var(--color-s4)', 'var(--color-s5)']
@@ -71,7 +71,7 @@ export function CategoriesPage() {
               <BarList items={totals.map((t, i) => ({ label: t.cat, value: t.value, note: t.value && grand ? fmtPct(t.value / grand) : undefined, color: CAT_COLORS[i] }))} format={fmtInt} />
             </Card>
             <Card className="xl:col-span-2" title={`Categories per month · ${year}`}>
-              <StackedBars data={monthly} xKey="label" valueFormat={fmtInt} series={CHAT_CATEGORIES.map((cat, i) => ({ key: cat, label: cat, color: CAT_COLORS[i] }))} />
+              <TrendChart data={monthly} xKey="label" valueFormat={fmtInt} series={CHAT_CATEGORIES.map((cat, i) => ({ key: cat, label: cat, color: CAT_COLORS[i] }))} />
             </Card>
           </div>
 

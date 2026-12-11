@@ -8,6 +8,9 @@ Reporting timezone for all dates: **GMT+8**.
 
 ## Sources
 
+Spreadsheets are **not** hard-coded. An Owner or Admin registers each one in the Data Sources
+page (link or ID, report type, year). The report type selects the layout parser below.
+
 | Source | Tabs read | Grain | Used for |
 |---|---|---|---|
 | INR Weekly & monthly chat report | `Jan` … `Dec`, `Chat Category ` | day × brand | Volume, automation, peaks, categories |

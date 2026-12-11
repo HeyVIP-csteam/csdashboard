@@ -19,10 +19,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 text-white">
           <BarChart3 size={17} />
         </div>
-        <div className="leading-tight">
-          <div className="text-[13px] font-semibold text-white">CS Intelligence</div>
-          <div className="text-[11px] text-navy-300">INR · Customer Service</div>
-        </div>
+        <div className="text-[13px] font-semibold leading-tight tracking-wide text-white">HeyVIP CS TEAM REPORT</div>
       </div>
       <nav className="flex-1 space-y-6 overflow-y-auto px-3 pb-6" aria-label="Main">
         {NAV.map((g) => {

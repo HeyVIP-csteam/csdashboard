@@ -10,7 +10,7 @@ import { fmtDate, fmtDateShort, fmtInt, fmtPct } from '../lib/format'
 import { Card, PageHeader } from '../components/ui/primitives'
 import { KpiCard } from '../components/ui/KpiCard'
 import { CalendarHeatmap } from '../components/charts/CalendarHeatmap'
-import { BarList, BRAND_COLORS, SERIES, StackedBars } from '../components/charts/charts'
+import { BRAND_COLORS, SERIES, TrendChart } from '../components/charts/charts'
 import { DataTable } from '../components/ui/DataTable'
 
 function extremes(points: DayPoint[]) {
@@ -49,7 +49,7 @@ export function PeaksPage() {
       e.days += 1
       map.set(k, e)
     }
-    return [...map.values()].sort((a, b) => a.week.localeCompare(b.week)).map((w) => ({ ...w, label: fmtDateShort(w.week), partial: w.days < 7 }))
+    return [...map.values()].sort((a, b) => a.week.localeCompare(b.week)).map((w) => ({ ...w, agent: Math.round(w.agent / w.days), bot: Math.round(w.bot / w.days), total: Math.round((w.agent + w.bot) / w.days), label: fmtDateShort(w.week), partial: w.days < 7 }))
   }, [c.points])
 
   const brandPeaks = useMemo(() => {
@@ -94,10 +94,10 @@ export function PeaksPage() {
 
       <div className="mt-4 grid gap-4 xl:grid-cols-3">
         <Card title="Average by weekday" subtitle="Days with data only">
-          <BarList items={profile.map((w) => ({ label: WEEKDAYS[w.weekday], value: w.avgTotal, note: `${w.days}d` }))} format={fmtInt} />
+          <TrendChart data={profile.map((w) => ({ label: WEEKDAYS[w.weekday], avg: w.avgTotal === null ? null : Math.round(w.avgTotal) }))} xKey="label" valueFormat={fmtInt} series={[{ key: 'avg', label: 'Avg conversations / day', color: SERIES.total }]} />
         </Card>
-        <Card className="xl:col-span-2" title="Weekly volume" subtitle="Monday-start weeks · partial weeks marked in the tooltip label">
-          <StackedBars data={weekly} xKey="label" labelFormat={(l) => { const w = weekly.find((x) => x.label === l); return `Week of ${l}${w?.partial ? ` (partial, ${w.days} days)` : ''}` }} valueFormat={fmtInt} series={[{ key: 'agent', label: 'Agent', color: SERIES.agent }, { key: 'bot', label: 'Bot', color: SERIES.bot }]} />
+        <Card className="xl:col-span-2" title="Weekly volume (average per day)" subtitle="Monday-start weeks · daily average, so partial weeks compare fairly">
+          <TrendChart data={weekly} xKey="label" labelFormat={(l) => { const w = weekly.find((x) => x.label === l); return `Week of ${l} · avg per day${w?.partial ? ` (${w.days} days with data)` : ''}` }} valueFormat={fmtInt} series={[{ key: 'total', label: 'Total', color: SERIES.total }, { key: 'agent', label: 'Agent', color: SERIES.agent }, { key: 'bot', label: 'Bot', color: SERIES.bot }]} />
         </Card>
       </div>
 
