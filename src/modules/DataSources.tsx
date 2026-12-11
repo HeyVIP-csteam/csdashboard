@@ -23,7 +23,10 @@ import {
 } from 'lucide-react'
 import { SOURCE_KINDS, TEAMS, spreadsheetUrl, type DataSource, type SourceKind, type SourceStatus, type Team } from '../../shared/sources'
 import { ApiError, detectMode, sourcesClient, type ApiMode, type SetupInfo } from '../lib/sourcesApi'
-import { fmtTimestamp } from '../lib/format'
+import { fmtInt, fmtTimestamp } from '../lib/format'
+import { api } from '../lib/api'
+import { useSession } from '../state/session'
+import { DataTable } from '../components/ui/DataTable'
 import { useData } from '../state/data'
 import { Badge, Button, Card, EmptyState, Hint, PageHeader, Segmented, inputClass } from '../components/ui/primitives'
 
@@ -571,6 +574,85 @@ export function DataSourcesPage() {
       <div className="mt-4">
         <ServiceAccountBar setup={setup} mode={mode ?? 'browser'} />
       </div>
+
+      <SyncHistory />
     </>
+  )
+}
+
+interface LogRow {
+  id: number
+  source_id: string
+  name: string | null
+  started_at: string
+  finished_at: string
+  ok: number
+  trigger: 'manual' | 'auto'
+  row_count: number
+  message: string | null
+}
+
+/** The last 50 sync attempts, newest first. Reloads after every Refresh. */
+export function SyncHistory() {
+  const { mode, can } = useSession()
+  const { syncing, dataset } = useData()
+  const [log, setLog] = useState<LogRow[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const allowed = mode === 'signedIn' && can('viewLogs')
+
+  useEffect(() => {
+    if (!allowed || syncing) return
+    api<{ log: LogRow[] }>('/api/sync/log')
+      .then((r) => {
+        setLog(r.log)
+        setError(null)
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : 'Could not load the sync history'))
+  }, [allowed, syncing, dataset.freshness.lastAttempt])
+
+  if (!allowed) return null
+  const seconds = (r: LogRow) => Math.max(0, Math.round((Date.parse(r.finished_at) - Date.parse(r.started_at)) / 1000))
+  return (
+    <Card className="mt-4" title="Sync history" hint="Every time a sheet was read: by the Refresh button (Manual) or automatically when the dashboard was opened (Auto). Last 50 entries.">
+      {error ? (
+        <p className="text-xs text-bad">{error}</p>
+      ) : log === null ? (
+        <div className="flex items-center gap-2 py-4 text-xs text-ink-3">
+          <Loader2 size={14} className="animate-spin" /> Loading…
+        </div>
+      ) : (
+        <DataTable
+          dense
+          rows={log}
+          rowKey={(r) => String(r.id)}
+          empty="No syncs yet. Press Refresh in the top bar."
+          columns={[
+            { key: 'time', header: 'Time', className: 'w-[17%]', render: (r) => fmtTimestamp(r.finished_at), sortValue: (r) => r.finished_at },
+            { key: 'sheet', header: 'Sheet', className: 'w-[24%]', render: (r) => <span className="font-medium text-ink">{r.name ?? 'Removed sheet'}</span>, sortValue: (r) => r.name ?? '' },
+            { key: 'trigger', header: 'Type', className: 'w-[9%]', render: (r) => (r.trigger === 'manual' ? 'Manual' : 'Auto') },
+            {
+              key: 'result',
+              header: 'Result',
+              className: 'w-[11%]',
+              render: (r) =>
+                r.ok ? (
+                  <Badge tone="good" icon={<CircleCheck size={12} />}>
+                    Success
+                  </Badge>
+                ) : (
+                  <Badge tone="bad" icon={<CircleAlert size={12} />}>
+                    Failed
+                  </Badge>
+                ),
+              sortValue: (r) => r.ok,
+            },
+            { key: 'rows', header: 'Rows', align: 'right', className: 'w-[8%]', render: (r) => (r.ok ? fmtInt(r.row_count) : '–'), sortValue: (r) => r.row_count },
+            { key: 'took', header: 'Took', align: 'right', className: 'w-[8%]', render: (r) => `${seconds(r)}s`, sortValue: (r) => seconds(r) },
+            { key: 'msg', header: 'Details', className: 'whitespace-normal', render: (r) => <span className={r.ok ? 'text-ink-2' : 'text-bad'}>{r.message ?? '–'}</span> },
+          ]}
+          defaultSort={{ key: 'time', dir: 'desc' }}
+        />
+      )}
+    </Card>
   )
 }

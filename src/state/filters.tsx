@@ -24,11 +24,11 @@ interface FilterState {
 
 const FilterContext = createContext<FilterState | null>(null)
 
-export function FilterProvider({ children }: { children: ReactNode }) {
+export function FilterProvider({ children, defaultRange = 'last30' }: { children: ReactNode; defaultRange?: string }) {
   const today = useToday()
   const presets = useMemo(() => buildRangePresets(today), [today])
-  const [presetId, setPresetId] = useState<string | null>('last30')
-  const [custom, setCustom] = useState<DateRange>(() => presets.find((p) => p.id === 'last30')!.range)
+  const [presetId, setPresetId] = useState<string | null>(defaultRange)
+  const [custom, setCustom] = useState<DateRange>(() => (presets.find((p) => p.id === defaultRange) ?? presets.find((p) => p.id === 'last30')!).range)
   const [brands, setBrands] = useState<Brand[]>([])
   const [team, setTeam] = useState<Team | 'all'>('all')
 

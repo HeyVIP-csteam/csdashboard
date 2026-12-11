@@ -1,13 +1,16 @@
 import { Fragment, useMemo, useState } from 'react'
 import clsx from 'clsx'
+import { FileDown } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { addDays, eachDay, monthEnd, monthOf, monthStart, WEEKDAYS, weekdayIndex } from '../../shared/dates'
 import { BRANDS, type Brand, type DailyVolume } from '../../shared/types'
 import { byBrand, pctChange, ptsChange, sumNullable } from '../../shared/kpi'
 import { useData } from '../state/data'
+import { useSession } from '../state/session'
 import { useRangeAnalytics } from '../lib/useAnalytics'
 import { DEF } from '../lib/definitions'
 import { fmtDate, fmtDateShort, fmtInt, fmtMonth, fmtPct } from '../lib/format'
-import { Badge, Card, PageHeader } from '../components/ui/primitives'
+import { Badge, Button, Card, PageHeader } from '../components/ui/primitives'
 import { DateRangePicker, buildDayPresets, useToday } from '../components/ui/DateRangePicker'
 import { DeltaChip, KpiCard } from '../components/ui/KpiCard'
 import { DataTable } from '../components/ui/DataTable'
@@ -100,6 +103,8 @@ function DailyBreakdown({ month, rows, selected, latestDate, onSelect }: { month
 }
 
 export function DailyReportPage() {
+  const navigate = useNavigate()
+  const { can } = useSession()
   const { latestDate, earliestDate, dataset } = useData()
   const today = useToday()
   const dayPresets = useMemo(() => buildDayPresets(today, latestDate), [today, latestDate])
@@ -146,6 +151,11 @@ export function DailyReportPage() {
         actions={
           <div className="flex items-center gap-2">
             {!hasData && <Badge tone="warn">No data for this day</Badge>}
+            {hasData && can('generateReports') && (
+              <Button onClick={() => navigate(`/reports?type=daily&date=${date}`)}>
+                <FileDown size={14} /> Export
+              </Button>
+            )}
             <DateRangePicker
               mode="single"
               value={{ from: date, to: date }}

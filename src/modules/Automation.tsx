@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import clsx from 'clsx'
 import { Bot, CircleCheck, CircleAlert, Gauge, MessagesSquare, UserRound } from 'lucide-react'
-import { CONTAINMENT_TARGET, byMonth, containmentStatus, filterDaily, monthlyDailyAverage, pctChange, ptsChange, sumNullable, type ContainmentStatus } from '../../shared/kpi'
+import { TARGETS, byMonth, containmentStatus, filterDaily, monthlyDailyAverage, pctChange, ptsChange, sumNullable, type ContainmentStatus } from '../../shared/kpi'
 import { useData } from '../state/data'
 import { useFilters } from '../state/filters'
 import { useFilteredAnalytics } from '../lib/useAnalytics'
@@ -12,7 +12,7 @@ import { KpiCard } from '../components/ui/KpiCard'
 import { DataTable } from '../components/ui/DataTable'
 import { SERIES, TrendChart } from '../components/charts/charts'
 
-const TARGET_LABEL = `${Math.round(CONTAINMENT_TARGET * 100)}%`
+const targetLabel = () => `${Math.round(TARGETS.containment * 100)}%`
 
 function StatusBadge({ status }: { status: ContainmentStatus | null }) {
   if (!status) return <span className="text-ink-3">N/A</span>
@@ -80,7 +80,7 @@ export function AutomationPage() {
             status && (
               <span className={clsx('inline-flex items-center gap-1 font-medium', status === 'good' ? 'text-good' : 'text-bad')}>
                 {status === 'good' ? <CircleCheck size={12} /> : <CircleAlert size={12} />}
-                {status === 'good' ? 'On target' : 'Below target'} ({TARGET_LABEL})
+                {status === 'good' ? 'On target' : 'Below target'} ({targetLabel()})
               </span>
             )
           }
@@ -104,7 +104,7 @@ export function AutomationPage() {
           />
         </Card>
 
-        <Card title={`Containment by month · ${year}`} hint={`Bot-only share of each month’s chats. Target ${TARGET_LABEL}.`}>
+        <Card title={`Containment by month · ${year}`} hint={`Bot-only share of each month’s chats. Target ${targetLabel()}.`}>
           <ul className="space-y-3">
             {months.map((m) => {
               const pct = m.automationRate === null ? 0 : m.automationRate * 100
@@ -113,7 +113,7 @@ export function AutomationPage() {
                   <span className="text-ink-2">{m.label}</span>
                   <div className="relative h-2 rounded-full bg-canvas">
                     <div className={clsx('h-2 rounded-full', m.status === 'good' ? 'bg-good' : 'bg-bad')} style={{ width: `${Math.min(100, pct)}%` }} />
-                    <div className="absolute -top-1 h-4 w-px bg-ink-3" style={{ left: `${CONTAINMENT_TARGET * 100}%` }} aria-hidden />
+                    <div className="absolute -top-1 h-4 w-px bg-ink-3" style={{ left: `${TARGETS.containment * 100}%` }} aria-hidden />
                   </div>
                   <span className={clsx('text-right font-semibold tabular', m.status === 'good' ? 'text-good' : m.status === 'low' ? 'text-bad' : 'text-ink-3')}>{fmtPct(m.automationRate, 0)}</span>
                 </li>
@@ -122,10 +122,10 @@ export function AutomationPage() {
           </ul>
           <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-line pt-3 text-xs text-ink-2">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-good" /> Good (≥ {TARGET_LABEL})
+              <span className="h-2.5 w-2.5 rounded-sm bg-good" /> Good (≥ {targetLabel()})
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-bad" /> Low (&lt; {TARGET_LABEL})
+              <span className="h-2.5 w-2.5 rounded-sm bg-bad" /> Low (&lt; {targetLabel()})
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="h-3 w-px bg-ink-3" /> Target
@@ -166,7 +166,7 @@ export function AutomationPage() {
         </div>
       </Card>
 
-      <Card className="mt-4" title="Daily containment rate" hint={`Selected period. Target ${TARGET_LABEL}.`}>
+      <Card className="mt-4" title="Daily containment rate" hint={`Selected period. Target ${targetLabel()}.`}>
         <TrendChart
           data={ratePoints}
           xKey="date"

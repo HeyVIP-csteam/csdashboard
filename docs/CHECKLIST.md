@@ -49,7 +49,11 @@
 - [x] Verify numbers against the sheets (checked by the team, 11 Dec 2026)
 
 ## Phase 6 — HTML report generator
-- [ ] 7 report types, preview, standalone offline HTML, print/PDF, snapshots
+- [x] Daily / Weekly / Monthly / Custom reports; team choice; sections (volume, automation, SLA, QA, peaks)
+- [x] Live preview, standalone offline HTML download (logo embedded, no scripts), Print / Save as PDF (A4)
+- [x] Daily Report → Export opens the day's report
+- [x] Settings: SLA targets, containment target, automatic refresh interval, default date range (Owner only; stored in D1)
+- [x] Sync history on Data Sources (last 50 syncs)
 
 ## Phase 7 — Authentication & access control
 - [x] First Owner via one-time `SETUP_CODE`; email + password sign-in; hashed session tokens in D1

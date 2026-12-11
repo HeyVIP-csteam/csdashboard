@@ -41,6 +41,12 @@ const STATEMENTS = [
     message     TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS idx_sync_log_time ON sync_log (finished_at)`,
+  `CREATE TABLE IF NOT EXISTS settings (
+    key        TEXT PRIMARY KEY,
+    value      TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    updated_by TEXT
+  )`,
   `CREATE TABLE IF NOT EXISTS users (
     id            TEXT PRIMARY KEY,
     email         TEXT NOT NULL UNIQUE,

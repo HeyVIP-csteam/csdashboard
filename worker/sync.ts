@@ -6,7 +6,7 @@
  * One source is synced per request, which keeps each request small:
  *  - the Refresh button syncs every enabled source, one request each
  *  - opening the dashboard syncs the source that is most out of date, in the
- *    background, once it is older than AUTO_SYNC_MINUTES
+ *    background, once it is older than the interval set in Settings
  * A failed sync never removes the data from the last good sync.
  */
 import { Hono } from 'hono'
@@ -16,9 +16,8 @@ import type { AgentWeekly, DailyVolume, Dataset, Freshness, QaMistake, Team as A
 import { requirePermission } from './auth'
 import type { AppEnv, Env } from './env'
 import { GoogleApiError, GoogleConfigError, batchGetValues, getSpreadsheetMeta } from './google'
+import { loadSettings } from './settings'
 
-/** Data older than this is refreshed automatically in the background when someone opens the dashboard. */
-export const AUTO_SYNC_MINUTES = 60
 /** Shown as out of date when the oldest source is older than this. */
 const STALE_HOURS = 6
 /** A sync attempt blocks another automatic attempt for this long (so a failing sheet is not hammered). */
@@ -130,10 +129,11 @@ function freshnessOf(sources: SourceRow[], hasData: boolean): Freshness {
 }
 
 /** The source to refresh in the background, if any is overdue. */
-function overdue(sources: SourceRow[]): SourceRow | null {
+function overdue(sources: SourceRow[], autoSyncMinutes: number): SourceRow | null {
+  if (autoSyncMinutes <= 0) return null // automatic refresh is off: only the Refresh button syncs
   const now = Date.now()
   const due = sources
-    .filter((s) => !s.last_sync_at || now - Date.parse(s.last_sync_at) > AUTO_SYNC_MINUTES * 60_000)
+    .filter((s) => !s.last_sync_at || now - Date.parse(s.last_sync_at) > autoSyncMinutes * 60_000)
     .filter((s) => !s.last_sync_attempt_at || now - Date.parse(s.last_sync_attempt_at) > RETRY_MINUTES * 60_000)
     .sort((a, b) => (a.last_sync_at ?? '').localeCompare(b.last_sync_at ?? ''))
   return due[0] ?? null
@@ -166,7 +166,7 @@ data.get('/data', requirePermission('viewDashboard'), async (c) => {
   })
   ds.freshness = freshnessOf(sources, results.length > 0)
 
-  const due = overdue(sources)
+  const due = overdue(sources, (await loadSettings(c.env)).autoSyncMinutes)
   if (due) c.executionCtx.waitUntil(syncSource(c.env, due.id, 'auto').then(() => undefined))
   return c.json(ds)
 })
@@ -176,7 +176,7 @@ data.get('/data/status', requirePermission('viewDashboard'), async (c) => {
   const sources = await enabledSources(c.env)
   const has = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM source_data d JOIN data_sources s ON s.id = d.source_id WHERE s.enabled = 1').first<{ n: number }>()
   const version = sources.map((s) => `${s.id}:${s.last_sync_at ?? ''}`).sort().join('|')
-  const due = overdue(sources)
+  const due = overdue(sources, (await loadSettings(c.env)).autoSyncMinutes)
   if (due) c.executionCtx.waitUntil(syncSource(c.env, due.id, 'auto').then(() => undefined))
   return c.json({ version, freshness: freshnessOf(sources, (has?.n ?? 0) > 0), sources: sources.map((s) => s.id) })
 })

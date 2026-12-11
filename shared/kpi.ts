@@ -33,11 +33,14 @@ export function totalChats(row: Pick<DailyVolume, 'agent' | 'bot'>): number | nu
  * Containment target: share of conversations the bot should resolve without an
  * agent. Months at or above it are "Good", below it "Low".
  */
+/** Targets in force. Defaults until the workspace settings load; applyTargets() updates them. */
+export const TARGETS = { containment: 0.5 }
+/** @deprecated read TARGETS.containment so a changed setting applies */
 export const CONTAINMENT_TARGET = 0.5
 
 export type ContainmentStatus = 'good' | 'low'
 export function containmentStatus(rate: number | null): ContainmentStatus | null {
-  return rate === null ? null : rate >= CONTAINMENT_TARGET ? 'good' : 'low'
+  return rate === null ? null : rate >= TARGETS.containment ? 'good' : 'low'
 }
 
 /** Containment (automation) rate = bot-only ÷ (bot-only + agent-assigned). */
@@ -203,8 +206,14 @@ export function summariseAgents(rows: AgentWeekly[]): AgentSummary[] {
 }
 
 /** SLA targets per agent (seconds). FRT ≤ 60s, MRT ≤ 2m, AHT ≤ 6m. */
-export const SLA_TARGETS = { frtSec: 60, mrtSec: 120, ahtSec: 360 } as const
-export type SlaMetric = keyof typeof SLA_TARGETS
+export type SlaMetric = 'frtSec' | 'mrtSec' | 'ahtSec'
+export const SLA_TARGETS: Record<SlaMetric, number> = { frtSec: 60, mrtSec: 120, ahtSec: 360 }
+
+/** Applies the workspace settings to every KPI calculation. */
+export function applyTargets(s: { slaTargets: Record<SlaMetric, number>; containmentTarget: number }) {
+  Object.assign(SLA_TARGETS, s.slaTargets)
+  TARGETS.containment = s.containmentTarget
+}
 
 export function meetsSla(metric: SlaMetric, value: number | null): boolean | null {
   return value === null ? null : value <= SLA_TARGETS[metric]

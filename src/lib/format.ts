@@ -48,3 +48,10 @@ export function fmtTimestamp(iso: string | null): string {
   if (!iso) return NA
   return new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Taipei' }).format(new Date(iso)) + ' GMT+8'
 }
+
+/** Compact target text: 60 → "60s", 120 → "2m", 150 → "2m 30s". */
+export function fmtTarget(sec: number): string {
+  if (sec < 120 && sec % 60 !== 0) return `${sec}s`
+  if (sec === 60) return '60s'
+  return sec % 60 === 0 ? `${sec / 60}m` : fmtDuration(sec)
+}

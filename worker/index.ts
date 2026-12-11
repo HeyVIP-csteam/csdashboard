@@ -17,6 +17,7 @@ import type { AppEnv } from './env'
 import { ensureSchema } from './schema'
 import { sources } from './sources'
 import { data } from './sync'
+import { settings } from './settings'
 import { users } from './users'
 
 const app = new Hono<AppEnv>()
@@ -44,6 +45,7 @@ app.use('/api/*', async (c, next) => {
 app.route('/api/auth', auth)
 app.route('/api/users', users)
 app.route('/api/sources', sources)
+app.route('/api/settings', settings)
 app.route('/api', data)
 
 app.notFound((c) => c.json({ error: 'not_found' }, 404))

@@ -18,6 +18,8 @@ interface Status {
 
 interface DataState {
   dataset: Dataset
+  /** Every synced row, before the team filter (reports pick their own team). */
+  allData: Dataset
   /** True while the first load is in flight. */
   loading: boolean
   /** True when no data has been synced yet. */
@@ -125,7 +127,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     return { isEmpty, hasTeams, latestDate: dates[dates.length - 1] ?? t, earliestDate: dates[0] ?? `${t.slice(0, 4)}-01-01` }
   }, [dataset])
 
-  return <DataContext.Provider value={{ dataset, loading, ...derived, refresh, syncing, progress, syncErrors }}>{children}</DataContext.Provider>
+  return <DataContext.Provider value={{ dataset, allData: dataset, loading, ...derived, refresh, syncing, progress, syncErrors }}>{children}</DataContext.Provider>
 }
 
 export function useData(): DataState {

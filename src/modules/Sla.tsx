@@ -1,15 +1,15 @@
 import { Fragment, useMemo, useState } from 'react'
 import clsx from 'clsx'
 import { ArrowDown, ArrowUp, ChevronRight, CircleAlert, CircleCheck, Clock, Search, Star } from 'lucide-react'
-import { meetsSla, ptsChange, slaCompliance, slaStatus, summariseAgents, teamSummary, type AgentSummary, type SlaMetric, type SlaStatus } from '../../shared/kpi'
+import { SLA_TARGETS, meetsSla, ptsChange, slaCompliance, slaStatus, summariseAgents, teamSummary, type AgentSummary, type SlaMetric, type SlaStatus } from '../../shared/kpi'
 import type { AgentWeekly } from '../../shared/types'
 import { useFilteredAnalytics } from '../lib/useAnalytics'
 import { DEF } from '../lib/definitions'
-import { fmtDate, fmtDateShort, fmtDuration, fmtInt, fmtMonth, fmtPct } from '../lib/format'
+import { fmtDate, fmtDateShort, fmtDuration, fmtInt, fmtMonth, fmtPct, fmtTarget } from '../lib/format'
 import { Badge, Card, EmptyState, inputClass } from '../components/ui/primitives'
 import { KpiCard } from '../components/ui/KpiCard'
 
-const TARGET_TEXT: Record<SlaMetric, string> = { frtSec: '≤ 60s', mrtSec: '≤ 2m', ahtSec: '≤ 6m' }
+const targetText = (m: SlaMetric) => `≤ ${fmtTarget(SLA_TARGETS[m])}`
 const METRIC_LABEL: Record<SlaMetric, string> = { frtSec: 'FRT', mrtSec: 'MRT', ahtSec: 'AHT' }
 const METRIC_COLOR: Record<SlaMetric, string> = { frtSec: 'var(--color-s2)', mrtSec: 'var(--color-s1)', ahtSec: 'var(--color-s5)' }
 
@@ -19,7 +19,7 @@ function SlaValue({ metric, value }: { metric: SlaMetric; value: number | null }
   if (ok === null) return <span className="text-ink-3">N/A</span>
   return (
     <span
-      title={`${METRIC_LABEL[metric]} target ${TARGET_TEXT[metric]} — ${ok ? 'met' : 'missed'}`}
+      title={`${METRIC_LABEL[metric]} target ${targetText(metric)} — ${ok ? 'met' : 'missed'}`}
       className={clsx('inline-flex min-w-16 justify-center rounded-md px-2 py-0.5 text-[12px] font-semibold tabular', ok ? 'bg-good-soft text-good' : 'bg-bad-soft text-bad')}
     >
       {fmtDuration(value)}
@@ -54,7 +54,7 @@ function TargetLine({ metric, value }: { metric: SlaMetric; value: number | null
   return (
     <span className={clsx('inline-flex items-center gap-1 font-medium', ok ? 'text-good' : 'text-bad')}>
       {ok ? <CircleCheck size={12} /> : <CircleAlert size={12} />}
-      {ok ? 'On target' : 'Over target'} ({TARGET_TEXT[metric]})
+      {ok ? 'On target' : 'Over target'} ({targetText(metric)})
     </span>
   )
 }
@@ -210,7 +210,7 @@ export function SlaPage() {
                 <li key={m}>
                   <div className="mb-1.5 flex items-baseline justify-between gap-3 text-[13px]">
                     <span className="font-medium text-ink">
-                      {METRIC_LABEL[m]} {TARGET_TEXT[m]}
+                      {METRIC_LABEL[m]} {targetText(m)}
                     </span>
                     <span className="tabular">
                       <span className="font-semibold text-ink">{fmtPct(r.rate, 0)}</span>
@@ -231,7 +231,7 @@ export function SlaPage() {
           </p>
         </Card>
 
-        <Card className="xl:col-span-3" title="FRT / MRT by agent" hint="Volume-weighted average per agent. Targets: FRT ≤ 60s, MRT ≤ 2m.">
+        <Card className="xl:col-span-3" title="FRT / MRT by agent" hint={`Volume-weighted average per agent. Targets: FRT ${targetText('frtSec')}, MRT ${targetText('mrtSec')}.`}>
           <div className="mb-3 flex gap-4 text-[11px] text-ink-2">
             <span className="flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-full" style={{ background: METRIC_COLOR.frtSec }} /> FRT
@@ -357,7 +357,7 @@ export function SlaPage() {
               </table>
             </div>
             <p className="mt-2 text-[11px] text-ink-3">
-              {rows.length} agents · targets FRT {TARGET_TEXT.frtSec}, MRT {TARGET_TEXT.mrtSec}, AHT {TARGET_TEXT.ahtSec}
+              {rows.length} agents · targets FRT {targetText('frtSec')}, MRT {targetText('mrtSec')}, AHT {targetText('ahtSec')}
             </p>
           </>
         )}
