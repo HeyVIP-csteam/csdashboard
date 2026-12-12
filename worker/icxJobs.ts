@@ -97,6 +97,10 @@ interface JobRow {
 
 export interface Runtime {
   lastAutoDate: string | null
+  /** Last day of the Daily chat report the automatic run has taken on */
+  lastAutoDaily: string | null
+  /** Last Skill report week the automatic run has taken on, "y-m-w" */
+  lastAutoWeek: string | null
   lastCronAt: string | null
   /** The whole-week leaderboard request timed out recently: go day by day until then (ms). */
   skipWholeUntil: number
@@ -120,7 +124,7 @@ export async function loadConfig(env: Env): Promise<IcxConfig> {
 
 export async function loadRuntime(env: Env): Promise<Runtime> {
   const r = await env.DB.prepare("SELECT value FROM settings WHERE key = 'icx_runtime'").first<{ value: string }>()
-  const base: Runtime = { lastAutoDate: null, lastCronAt: null, skipWholeUntil: 0 }
+  const base: Runtime = { lastAutoDate: null, lastAutoDaily: null, lastAutoWeek: null, lastCronAt: null, skipWholeUntil: 0 }
   try {
     return { ...base, ...(r ? JSON.parse(r.value) : {}) }
   } catch {
@@ -214,7 +218,25 @@ export async function createJob(env: Env, j: NewJob): Promise<IcxJobView> {
   return (await getJob(env, id))!
 }
 
-/** The automatic run: yesterday's Daily chat report and this month's Skill report weeks. */
+/** The week that ended most recently before today: on the 8th → Week 1, 15th → Week 2, 22nd → Week 3, 1st → last month's Week 4. */
+export function lastFinishedWeek(today: Ymd): { y: number; m: number; w: number } {
+  if (today.d >= 22) return { y: today.y, m: today.m, w: 3 }
+  if (today.d >= 15) return { y: today.y, m: today.m, w: 2 }
+  if (today.d >= 8) return { y: today.y, m: today.m, w: 1 }
+  const p = addDays({ y: today.y, m: today.m, d: 1 }, -1)
+  return { y: p.y, m: p.m, w: 4 }
+}
+
+const MAX_CATCH_UP_DAYS = 7
+
+/**
+ * The automatic run, once a day at the hour set by an Owner (Taipei time):
+ *  - Daily chat report: the day before (2nd → the 1st's numbers, 3rd → the 2nd's, …)
+ *  - Skill report: only when a week has just finished — the 8th writes Week 1 (1-7), the 15th
+ *    Week 2, the 22nd Week 3 and the 1st of the next month Week 4 (22-end).
+ * If a run was missed (e.g. the cron Worker was down), the next run catches up: days not written
+ * yet (up to 7) and the last finished week if it was not written yet.
+ */
 export async function startAutoRunIfDue(env: Env, at = new Date()): Promise<string[]> {
   const cfg = await loadConfig(env)
   const rt = await loadRuntime(env)
@@ -222,22 +244,37 @@ export async function startAutoRunIfDue(env: Env, at = new Date()): Promise<stri
   const today = ymd(now.y, now.m, now.d)
   if (!cfg.autoEnabled || now.h < cfg.autoHour || rt.lastAutoDate === today) return []
   if (!(await env.DB.prepare("SELECT value FROM settings WHERE key = 'icx_login'").first())) return []
-  await saveRuntime(env, { lastAutoDate: today })
+  const patch: Partial<Runtime> = { lastAutoDate: today }
   const started: string[] = []
+
   if (!missingForJob(cfg, 'daily').length) {
-    const y = addDays(now, -1)
-    const date = ymd(y.y, y.m, y.d)
-    started.push((await createJob(env, { kind: 'daily', trigger: 'auto', dryRun: false, label: `Yesterday — ${MONTH_ABBR[y.m - 1]} ${y.d}, ${y.y}`, dates: [date], createdBy: null })).id)
-  }
-  if (!missingForJob(cfg, 'skill').length) {
-    const weeks: NewJob['weeks'] = []
-    if (now.d <= 2) {
-      const p = addDays({ y: now.y, m: now.m, d: 1 }, -1) // on the 1st–2nd, also finish last month's Week 4
-      weeks.push({ y: p.y, m: p.m, w: 4, force: true })
+    const yesterday = addDays(now, -1)
+    const last = rt.lastAutoDaily ? parseYmd(rt.lastAutoDaily) : null
+    const dates: string[] = []
+    for (let i = MAX_CATCH_UP_DAYS - 1; i >= 0; i--) {
+      const t = addDays(yesterday, -i)
+      if (last && ymd(t.y, t.m, t.d) <= rt.lastAutoDaily!) continue
+      if (!last && i > 0) continue // first automatic run: just yesterday
+      dates.push(ymd(t.y, t.m, t.d))
     }
-    for (let w = 1; w <= 4; w++) if (weekSpan(now.y, now.m, w, now)) weeks.push({ y: now.y, m: now.m, w, force: true })
-    started.push((await createJob(env, { kind: 'skill', trigger: 'auto', dryRun: false, label: `${MONTH_FULL[now.m - 1]} ${now.y}`, weeks, skillTarget: 'both', createdBy: null })).id)
+    if (dates.length) {
+      const label = dates.length === 1 ? `${MONTH_ABBR[yesterday.m - 1]} ${yesterday.d}, ${yesterday.y}` : `${dates[0]} to ${dates.at(-1)} (catching up)`
+      started.push((await createJob(env, { kind: 'daily', trigger: 'auto', dryRun: false, label, dates, createdBy: null })).id)
+      patch.lastAutoDaily = dates.at(-1)!
+    }
   }
+
+  if (!missingForJob(cfg, 'skill').length) {
+    const wk = lastFinishedWeek(now)
+    const key = `${wk.y}-${wk.m}-${wk.w}`
+    if (rt.lastAutoWeek !== key) {
+      const r = weekRanges(wk.y, wk.m)[wk.w - 1]
+      const label = `${MONTH_ABBR[wk.m - 1]} Week ${wk.w} (${r.start}-${r.end}), ${wk.y}`
+      started.push((await createJob(env, { kind: 'skill', trigger: 'auto', dryRun: false, label, weeks: [{ ...wk, force: true }], skillTarget: 'both', createdBy: null })).id)
+      patch.lastAutoWeek = key
+    }
+  }
+  await saveRuntime(env, patch)
   return started
 }
 

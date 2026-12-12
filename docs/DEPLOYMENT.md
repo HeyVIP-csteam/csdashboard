@@ -92,8 +92,14 @@ the dashboard re-reads them after every run. Only Owners can open the page, run 
 Same rules as the scripts: whole week first, day by day when ICX times out (3 tries per day); time
 columns written as text "Xm Ys"; CSAT as set in the page (default as the sheets: 3.7 → 3.70%);
 finished weeks keep refreshing for 2 days; a manual month run skips filled finished weeks unless
-"Re-run filled weeks" is ticked; the automatic run rewrites every started week of the month and, on
-the 1st–2nd, last month's Week 4. Only the listed cells are written.
+"Re-run filled weeks" is ticked. Only the listed cells are written.
+
+Automatic run (once a day at the hour an Owner sets, default 04:00 Taipei time):
+- Daily chat report: the day before — the 1st's numbers on the 2nd, the 2nd's on the 3rd, …
+- Skill report: once per finished week — Week 1 (1-7) on the 8th, Week 2 (8-14) on the 15th,
+  Week 3 (15-21) on the 22nd, Week 4 (22-end) on the 1st of the next month.
+- A missed run (e.g. the cron Worker was down) catches up next time: up to 7 days, and the last
+  finished week if it was not written yet.
 
 ### One-time set-up
 
