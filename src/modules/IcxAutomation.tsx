@@ -100,7 +100,6 @@ const STATUS_ICON: Record<IcxJobStatus, React.ReactNode> = {
   failed: <CircleX size={16} className="text-bad" />,
   cancelled: <CircleMinus size={16} className="text-ink-3" />,
 }
-const BAR_COLOR: Record<IcxJobStatus, string> = { running: 'bg-accent', done: 'bg-good/75', partial: 'bg-warn', failed: 'bg-bad', cancelled: 'bg-line-strong' }
 
 const KIND_META: Record<IcxJobKind, { icon: React.ReactNode; desc: string }> = {
   daily: { icon: <MessagesSquare size={18} />, desc: 'Agent-handled and bot-only chats per brand, per day' },
@@ -173,13 +172,18 @@ export function IcxAutomationPage() {
       const s = await api<IcxStatus>('/api/icx')
       setSt(s)
       setLoadError(null)
-      if (s.active) setJob((j) => (j && j.id === s.active!.id ? j : s.active))
+      if (s.active) {
+        setJob((j) => (j && j.id === s.active!.id ? j : s.active))
+        setRunError(null)
+      }
     } catch (e) {
       setLoadError(errText(e))
     }
   }, [])
   useEffect(() => {
     void load()
+    const t = setInterval(() => void load(), 30_000) // automatic runs started by the scheduler show up by themselves
+    return () => clearInterval(t)
   }, [load])
 
   // Drive the running job one step at a time while this page is open.
@@ -219,7 +223,10 @@ export function IcxAutomationPage() {
       setDialog(null)
       void load()
     } catch (e) {
-      setRunError(errText(e))
+      if (e instanceof ApiError && e.status === 409) {
+        setDialog(null)
+        void load() // shows the run that is in progress; it can be followed or stopped there
+      } else setRunError(errText(e))
       throw e
     }
   }
@@ -322,10 +329,6 @@ export function IcxAutomationPage() {
   ]
 
   const runs = runsOf(sel)
-  const bars = runs
-    .filter((r) => !r.dryRun && r.status !== 'running')
-    .slice(0, 14)
-    .reverse()
 
   return (
     <>
@@ -472,13 +475,6 @@ export function IcxAutomationPage() {
             subtitle="Click a run to see each day or week"
             action={
               <div className="flex items-center gap-3">
-                {bars.length > 0 && (
-                  <div className="flex h-[22px] items-end gap-[3px]" aria-label="Last runs">
-                    {bars.map((b) => (
-                      <span key={b.id} title={`${b.label} · ${RUN_STATUS[b.status].label}`} className={clsx('block h-full w-2 rounded-sm', BAR_COLOR[b.status])} />
-                    ))}
-                  </div>
-                )}
                 <Button className="!px-2.5 !py-1 !text-xs" onClick={() => setPop('all')}>
                   <HistoryIcon size={13} /> All runs
                 </Button>
