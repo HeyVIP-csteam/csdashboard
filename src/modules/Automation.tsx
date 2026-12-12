@@ -143,12 +143,12 @@ export function AutomationPage() {
           rowKey={(r) => r.month}
           defaultSort={{ key: 'month', dir: 'asc' }}
           columns={[
-            { key: 'month', header: 'Month', render: (r) => <span className="font-semibold text-ink">{r.label}</span>, sortValue: (r) => r.month },
-            { key: 'total', header: 'Total', align: 'right', render: (r) => <span className="font-medium text-ink">{fmtInt(r.total)}</span>, sortValue: (r) => r.total },
-            { key: 'agent', header: 'Agent', align: 'right', render: (r) => <CountShare value={r.agent} total={r.total} />, sortValue: (r) => r.agent },
-            { key: 'bot', header: 'Bot', align: 'right', render: (r) => <CountShare value={r.bot} total={r.total} />, sortValue: (r) => r.bot },
-            { key: 'rate', header: 'Containment', align: 'right', render: (r) => <span className="font-semibold">{fmtPct(r.automationRate, 0)}</span>, sortValue: (r) => r.automationRate },
-            { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} />, sortValue: (r) => r.status },
+            { key: 'month', header: 'Month', headerAlign: 'center', render: (r) => <span className="font-semibold text-ink">{r.label}</span>, sortValue: (r) => r.month },
+            { key: 'total', header: 'Total', align: 'right', headerAlign: 'center', render: (r) => <span className="font-medium text-ink">{fmtInt(r.total)}</span>, sortValue: (r) => r.total },
+            { key: 'agent', header: 'Agent', align: 'right', headerAlign: 'center', render: (r) => <CountShare value={r.agent} total={r.total} />, sortValue: (r) => r.agent },
+            { key: 'bot', header: 'Bot', align: 'right', headerAlign: 'center', render: (r) => <CountShare value={r.bot} total={r.total} />, sortValue: (r) => r.bot },
+            { key: 'rate', header: 'Containment', align: 'right', headerAlign: 'center', render: (r) => <span className="font-semibold">{fmtPct(r.automationRate, 0)}</span>, sortValue: (r) => r.automationRate },
+            { key: 'status', header: 'Status', align: 'center', render: (r) => <StatusBadge status={r.status} />, sortValue: (r) => r.status },
           ]}
         />
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-b-lg border-x border-b border-line-strong bg-canvas px-3 py-2.5 text-[13px] font-semibold text-ink tabular">
