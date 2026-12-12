@@ -26,7 +26,7 @@ import { requirePermission } from './auth'
 import { safeEqual } from './crypto'
 import type { AppEnv, Env } from './env'
 import { IcxError, getToken, loginSummary, putSetting, removeLogin, saveLogin, signIn } from './icxClient'
-import { activeJob, cancelJob, createJob, getJob, jobHistory, loadConfig, loadRuntime, startAutoRunIfDue, stepJob, trimHistory, type NewJob } from './icxJobs'
+import { activeJob, cancelJob, createJob, getJob, jobHistory, loadConfig, loadRuntime, startAutoRunIfDue, sheetCoverage, stepJob, trimHistory, type NewJob } from './icxJobs'
 
 const allowLocal = (env: Env) => env.APP_ENV === 'development'
 
@@ -78,6 +78,9 @@ icx.post('/cron', async (c) => {
   const left = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM icx_jobs WHERE status = 'running'").first<{ n: number }>()
   return c.json({ started: started.length, running: left?.n ?? 0 })
 })
+
+// Missing Google Sheets warning at the top of the dashboard (Owners and Admins can add sheets).
+icx.get('/coverage', requirePermission('manageSources'), async (c) => c.json(await sheetCoverage(c.env)))
 
 icx.use('*', requirePermission('manageIcx'))
 

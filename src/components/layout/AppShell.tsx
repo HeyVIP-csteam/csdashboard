@@ -5,6 +5,7 @@ import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useSession } from '../../state/session'
 import { FilterBar } from './FilterBar'
 import { FreshnessBadge } from './FreshnessBadge'
+import { SheetCoverageBanner } from './SheetCoverageBanner'
 import { TopBarControls } from './TopBar'
 import { ALL_ITEMS, NAV } from './nav'
 import { useData } from '../../state/data'
@@ -67,7 +68,11 @@ function NoDataState() {
       {err ? <p className="mt-1 max-w-xl text-[13px] text-bad">{err}</p> : <p className="mt-1 text-[13px] text-ink-3">Connect the Google Sheets in Data Sources, then press Refresh.</p>}
       <div className="mt-5 flex gap-2">
         {can('runSync') && (
-          <button onClick={refresh} disabled={syncing} className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-[13px] font-semibold text-white shadow-sm hover:bg-accent-strong disabled:opacity-60">
+          <button
+            onClick={refresh}
+            disabled={syncing}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-[13px] font-semibold text-white shadow-sm hover:bg-accent-strong disabled:opacity-60"
+          >
             <RefreshCw size={14} className={syncing ? 'animate-spin' : undefined} /> {syncing ? 'Refreshing…' : 'Refresh now'}
           </button>
         )}
@@ -128,7 +133,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           </div>
         </header>
-        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6 lg:py-8">{showLoading ? (
+        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6 lg:py-8">
+          <SheetCoverageBanner />
+          {showLoading ? (
             <div className="flex items-center justify-center gap-2 py-24 text-xs text-ink-3">
               <Loader2 size={16} className="animate-spin" /> Loading data…
             </div>

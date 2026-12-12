@@ -98,8 +98,21 @@ Automatic run (once a day at the hour an Owner sets, default 04:00 Taipei time):
 - Daily chat report: the day before — the 1st's numbers on the 2nd, the 2nd's on the 3rd, …
 - Skill report: once per finished week — Week 1 (1-7) on the 8th, Week 2 (8-14) on the 15th,
   Week 3 (15-21) on the 22nd, Week 4 (22-end) on the 1st of the next month.
-- A missed run (e.g. the cron Worker was down) catches up next time: up to 7 days, and the last
-  finished week if it was not written yet.
+- A missed run (e.g. the cron Worker was down) catches up next time (up to 31 days and 8 weeks).
+
+### New year (e.g. 2027)
+
+Rows are written to the sheet whose **year in Data Sources** matches the date: 31 Dec 2026 and
+December Week 4 still go to the 2026 sheets; 1 Jan 2027 onwards to the 2027 sheets. Before the new
+year, create the 2027 sheets (same layout), share them as Editor and add them in Data Sources with
+year 2027; keep the 2026 ones enabled.
+
+- From 15 December an amber notice at the top of the dashboard lists next year's sheets that are
+  not connected yet.
+- If a sheet the run needs is missing (e.g. 2 Jan 2027 with no 2027 Daily chat report), nothing is
+  written. A red notice names the missing sheet and the days/weeks waiting for it. Once the sheet is
+  added, the next automatic run fills in the waiting days and weeks by itself.
+- The notice is shown to Owners and Admins (both can add sheets in Data Sources).
 
 ### One-time set-up
 

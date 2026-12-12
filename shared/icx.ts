@@ -193,6 +193,15 @@ export interface IcxJobView {
   createdBy: string | null
 }
 
+/** Google Sheets ICX Automation needs but cannot find in Data Sources. */
+export interface SheetCoverage {
+  items: { year: number; level: 'missing' | 'upcoming'; kind: 'chat_report' | 'skill_report'; team: 'all' | 'internal' | 'outsource' }[]
+  /** First day of the Daily chat report waiting for its sheet (YYYY-MM-DD) */
+  waitingDaily: string | null
+  /** First Skill report week waiting for its sheet ("y-m-w") */
+  waitingWeek: string | null
+}
+
 export interface IcxStatus {
   configured: boolean
   /** ICX login saved (email shown, password never returned) */

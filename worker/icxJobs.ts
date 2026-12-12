@@ -43,6 +43,7 @@ import {
   type IcxPreviewRow,
   type IcxSkillTarget,
   type IcxUnitView,
+  type SheetCoverage,
   type LeaderboardAgent,
   type Ymd,
 } from '../shared/icx'
@@ -74,6 +75,8 @@ interface SkillUnit extends IcxUnitView {
   groups?: string[]
   gi?: number
   agentsBy?: Record<string, LeaderboardAgent[]>
+  /** Sheet groups that have no Google Sheet for this year (not written) */
+  missing?: string[]
 }
 
 interface JobState {
@@ -106,6 +109,9 @@ export interface Runtime {
   lastAutoDaily: string | null
   /** Last Skill report week the automatic run has taken on, "y-m-w" */
   lastAutoWeek: string | null
+  /** First day / week waiting because its year's Google Sheet is not connected */
+  waitingDaily?: string | null
+  waitingWeek?: string | null
   lastCronAt: string | null
   /** The whole-week leaderboard request timed out recently: go day by day until then (ms). */
   skipWholeUntil: number
@@ -232,15 +238,38 @@ export function lastFinishedWeek(today: Ymd): { y: number; m: number; w: number 
   return { y: p.y, m: p.m, w: 4 }
 }
 
-const MAX_CATCH_UP_DAYS = 7
+const MAX_CATCH_UP_DAYS = 31
+const MAX_CATCH_UP_WEEKS = 8
+
+function nextWeek(k: { y: number; m: number; w: number }) {
+  if (k.w < 4) return { ...k, w: k.w + 1 }
+  return k.m < 12 ? { y: k.y, m: k.m + 1, w: 1 } : { y: k.y + 1, m: 1, w: 1 }
+}
+const weekKey = (k: { y: number; m: number; w: number }) => `${k.y}-${k.m}-${k.w}`
+const parseWeekKey = (s: string | null) => {
+  const [y, m, w] = (s ?? '').split('-').map(Number)
+  return y && m && w ? { y, m, w } : null
+}
+
+/** Sheet groups the Skill report needs: one per "Writes to" choice of the ICX teams. */
+const skillGroups = (cfg: IcxConfig) => [...new Set(cfg.teams.map((t) => t.sheet))]
+
+/** Is every Google Sheet needed to write this year connected (enabled, right year) in Data Sources? */
+async function sheetsConnected(env: Env, cfg: IcxConfig, kind: IcxJobKind, year: number): Promise<boolean> {
+  const targets = await targetsFor(env, kind, year)
+  if (kind === 'daily') return targets.length > 0
+  const have = new Set(targets.map((t) => t.team))
+  return have.has('all') || skillGroups(cfg).every((g) => have.has(g))
+}
 
 /**
  * The automatic run, once a day at the hour set by an Owner (Taipei time):
  *  - Daily chat report: the day before (2nd → the 1st's numbers, 3rd → the 2nd's, …)
  *  - Skill report: only when a week has just finished — the 8th writes Week 1 (1-7), the 15th
  *    Week 2, the 22nd Week 3 and the 1st of the next month Week 4 (22-end).
- * If a run was missed (e.g. the cron Worker was down), the next run catches up: days not written
- * yet (up to 7) and the last finished week if it was not written yet.
+ * Days and weeks whose year has no Google Sheet connected yet are not written: they wait, the
+ * dashboard says which sheet is missing, and the next run after it is connected fills them in
+ * (up to 31 days and 8 weeks back). A missed run (cron Worker down) catches up the same way.
  */
 export async function startAutoRunIfDue(env: Env, at = new Date()): Promise<string[]> {
   const cfg = await loadConfig(env)
@@ -254,33 +283,81 @@ export async function startAutoRunIfDue(env: Env, at = new Date()): Promise<stri
 
   if (!missingForJob(cfg, 'daily').length) {
     const yesterday = addDays(now, -1)
-    const last = rt.lastAutoDaily ? parseYmd(rt.lastAutoDaily) : null
-    const dates: string[] = []
+    const candidates: string[] = []
     for (let i = MAX_CATCH_UP_DAYS - 1; i >= 0; i--) {
       const t = addDays(yesterday, -i)
-      if (last && ymd(t.y, t.m, t.d) <= rt.lastAutoDaily!) continue
-      if (!last && i > 0) continue // first automatic run: just yesterday
-      dates.push(ymd(t.y, t.m, t.d))
+      const d = ymd(t.y, t.m, t.d)
+      if (rt.lastAutoDaily ? d <= rt.lastAutoDaily : i > 0) continue // first automatic run: just yesterday
+      candidates.push(d)
+    }
+    const dates: string[] = []
+    let waiting: string | null = null
+    const ok = new Map<number, boolean>()
+    for (const d of candidates) {
+      const y = +d.slice(0, 4)
+      if (!ok.has(y)) ok.set(y, await sheetsConnected(env, cfg, 'daily', y))
+      if (!ok.get(y)) {
+        waiting = d // this day and the ones after it wait for the sheet
+        break
+      }
+      dates.push(d)
     }
     if (dates.length) {
-      const label = dates.length === 1 ? `${MONTH_ABBR[yesterday.m - 1]} ${yesterday.d}, ${yesterday.y}` : `${dates[0]} to ${dates.at(-1)} (catching up)`
+      const label = dates.length === 1 ? `${MONTH_ABBR[+dates[0].slice(5, 7) - 1]} ${+dates[0].slice(8)}, ${dates[0].slice(0, 4)}` : `${dates[0]} to ${dates.at(-1)} (catching up)`
       started.push((await createJob(env, { kind: 'daily', trigger: 'auto', dryRun: false, label, dates, createdBy: null })).id)
       patch.lastAutoDaily = dates.at(-1)!
     }
+    patch.waitingDaily = waiting
   }
 
   if (!missingForJob(cfg, 'skill').length) {
-    const wk = lastFinishedWeek(now)
-    const key = `${wk.y}-${wk.m}-${wk.w}`
-    if (rt.lastAutoWeek !== key) {
-      const r = weekRanges(wk.y, wk.m)[wk.w - 1]
-      const label = `${MONTH_ABBR[wk.m - 1]} Week ${wk.w} (${r.start}-${r.end}), ${wk.y}`
-      started.push((await createJob(env, { kind: 'skill', trigger: 'auto', dryRun: false, label, weeks: [{ ...wk, force: true }], skillTarget: 'both', createdBy: null })).id)
-      patch.lastAutoWeek = key
+    const latest = lastFinishedWeek(now)
+    const last = parseWeekKey(rt.lastAutoWeek)
+    const weeks: { y: number; m: number; w: number }[] = []
+    let k = last ? nextWeek(last) : latest
+    for (let n = 0; n < 60 && weekKey(k) !== weekKey(nextWeek(latest)); n++, k = nextWeek(k)) weeks.push(k)
+    const todo = weeks.slice(-MAX_CATCH_UP_WEEKS)
+    const ready: typeof todo = []
+    let waiting: string | null = null
+    for (const wk of todo) {
+      if (!(await sheetsConnected(env, cfg, 'skill', wk.y))) {
+        waiting = weekKey(wk)
+        break
+      }
+      ready.push(wk)
     }
+    if (ready.length) {
+      const r = weekRanges(ready[0].y, ready[0].m)[ready[0].w - 1]
+      const label = ready.length === 1 ? `${MONTH_ABBR[ready[0].m - 1]} Week ${ready[0].w} (${r.start}-${r.end}), ${ready[0].y}` : `${ready.length} weeks (catching up)`
+      started.push((await createJob(env, { kind: 'skill', trigger: 'auto', dryRun: false, label, weeks: ready.map((w) => ({ ...w, force: true })), skillTarget: 'both', createdBy: null })).id)
+      patch.lastAutoWeek = weekKey(ready.at(-1)!)
+    }
+    patch.waitingWeek = waiting
   }
   await saveRuntime(env, patch)
   return started
+}
+
+/** Which Google Sheets ICX Automation needs but cannot find — shown at the top of the dashboard. */
+export async function sheetCoverage(env: Env, at = new Date()): Promise<SheetCoverage> {
+  const cfg = await loadConfig(env)
+  const rt = await loadRuntime(env)
+  const out: SheetCoverage = { items: [], waitingDaily: rt.waitingDaily ?? null, waitingWeek: rt.waitingWeek ?? null }
+  const daily = !missingForJob(cfg, 'daily').length
+  const skill = !missingForJob(cfg, 'skill').length
+  if (!daily && !skill) return out // ICX Automation not set up: nothing to warn about
+  const now = taipeiNow(at)
+  const needed = new Set([addDays(now, -1).y, lastFinishedWeek(now).y, now.y])
+  const years: { year: number; level: 'missing' | 'upcoming' }[] = [...needed].sort().map((year) => ({ year, level: 'missing' as const }))
+  if (now.m === 12 && now.d >= 15) years.push({ year: now.y + 1, level: 'upcoming' })
+  for (const { year, level } of years) {
+    if (daily && !(await targetsFor(env, 'daily', year)).length) out.items.push({ year, level, kind: 'chat_report', team: 'all' })
+    if (skill) {
+      const have = new Set((await targetsFor(env, 'skill', year)).map((t) => t.team))
+      if (!have.has('all')) for (const g of skillGroups(cfg)) if (!have.has(g)) out.items.push({ year, level, kind: 'skill_report', team: g })
+    }
+  }
+  return out
 }
 
 // ─────────────────────────── targets (Data Sources) ───────────────────────────
@@ -318,7 +395,7 @@ async function runDailyUnit(env: Env, cfg: IcxConfig, st: JobState, u: DailyUnit
   const targets = await targetsFor(env, 'daily', t.y)
   if (!targets.length) {
     u.state = 'failed'
-    u.text = `No enabled "Weekly & monthly chat report" for ${t.y} in Data Sources`
+    u.text = `${t.y} Google Sheet not connected — add the ${t.y} Daily chat report (Weekly & monthly chat report) in Data Sources. Nothing was written.`
     return
   }
   const brands = cfg.brands.filter((b) => !u.onlyBrands?.length || u.onlyBrands.includes(b.name))
@@ -519,7 +596,7 @@ async function runSkillUnit(env: Env, cfg: IcxConfig, st: JobState, u: SkillUnit
     const targets = await targetsFor(env, 'skill', u.y, st.skillTarget)
     if (!targets.length) {
       u.state = 'failed'
-      u.text = `No enabled Skill report for ${u.y} in Data Sources`
+      u.text = `${u.y} Google Sheet not connected — add the ${u.y} Skill report(s) in Data Sources. Nothing was written.`
       return
     }
     const groups = [...new Set(targets.map((t) => (t.team === 'internal' || t.team === 'outsource' ? t.team : 'all')))]
@@ -538,6 +615,7 @@ async function runSkillUnit(env: Env, cfg: IcxConfig, st: JobState, u: SkillUnit
       }
     }
     u.groups = groups
+    u.missing = (st.skillTarget ?? 'both') === 'both' && !groups.includes('all') ? skillGroups(cfg).filter((g) => !groups.includes(g)) : []
     u.gi = 0
     u.agentsBy = {}
     u.phase = 'whole'
@@ -657,6 +735,10 @@ async function runSkillUnit(env: Env, cfg: IcxConfig, st: JobState, u: SkillUnit
         parts.push(`⚠️ CSAT not found (${GROUP_LABEL[g]})`)
         warn = true
       }
+    }
+    if (u.missing?.length) {
+      parts.push(`⚠️ ${u.missing.map((g) => GROUP_LABEL[g]).join(' / ')} ${u.y} Google Sheet not connected — not written`)
+      warn = true
     }
     u.agentsBy = {} // no longer needed; keeps the stored run small
     u.state = warn ? 'warn' : 'ok'
