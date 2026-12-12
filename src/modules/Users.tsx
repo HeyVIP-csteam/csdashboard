@@ -50,7 +50,15 @@ function LinkBox({ path, title, note, onClose }: { path: string; title: string; 
   const url = `${window.location.origin}${path}`
   const [copied, setCopied] = useState(false)
   return (
-    <Modal title={title} onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Done</Button>}>
+    <Modal
+      title={title}
+      onClose={onClose}
+      footer={
+        <Button variant="primary" onClick={onClose}>
+          Done
+        </Button>
+      }
+    >
       <p className={clsx('text-[13px]', note ? 'font-medium text-warn' : 'text-ink-2')}>{note ?? 'Send this link to the person. It works once and expires in 7 days.'}</p>
       <div className="mt-3 flex items-center gap-2">
         <input readOnly value={url} className={clsx(inputClass, 'font-mono text-[12px]')} onFocus={(e) => e.target.select()} aria-label="Setup link" />
@@ -72,24 +80,47 @@ function LinkBox({ path, title, note, onClose }: { path: string; title: string; 
   )
 }
 
-function EditUserModal({ user, isMe, onClose, onSaved }: { user: PublicUser; isMe: boolean; onClose: () => void; onSaved: (u: PublicUser, linkPath: string | null, emailChanged: boolean) => void }) {
-  const [f, setF] = useState({ name: user.name, email: user.email })
+function EditUserModal({
+  user,
+  isMe,
+  onClose,
+  onSaved,
+}: {
+  user: PublicUser
+  isMe: boolean
+  onClose: () => void
+  onSaved: (u: PublicUser, r: { linkPath: string | null; emailChanged: boolean; roleChanged: boolean }) => void
+}) {
+  const [f, setF] = useState<{ name: string; email: string; role: Role }>({ name: user.name, email: user.email, role: user.role })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  const roleLocked = user.primary || isMe
   const newEmail = f.email.trim().toLowerCase()
   const emailChanged = newEmail !== user.email
-  const changed = f.name.trim() !== user.name || emailChanged
+  const roleChanged = f.role !== user.role
+  const profileChanged = f.name.trim() !== user.name || emailChanged
+  const changed = profileChanged || roleChanged
   const who = isMe ? 'You' : user.name
 
-  const save = async (confirmEmailChange: boolean) => {
+  const save = async () => {
     setBusy(true)
     setErrors({})
     setError(null)
     try {
-      const r = await api<{ user: PublicUser; linkPath?: string | null }>(`/api/users/${user.id}/profile`, { method: 'PUT', body: JSON.stringify({ ...f, confirmEmailChange }) })
-      onSaved(r.user, r.linkPath ?? null, emailChanged)
+      let u = user
+      let linkPath: string | null = null
+      if (roleChanged) u = (await api<{ user: PublicUser }>(`/api/users/${user.id}`, { method: 'PATCH', body: JSON.stringify({ role: f.role }) })).user
+      if (profileChanged) {
+        const r = await api<{ user: PublicUser; linkPath?: string | null }>(`/api/users/${user.id}/profile`, {
+          method: 'PUT',
+          body: JSON.stringify({ name: f.name, email: f.email, confirmEmailChange: emailChanged }),
+        })
+        u = r.user
+        linkPath = r.linkPath ?? null
+      }
+      onSaved(u, { linkPath, emailChanged, roleChanged })
     } catch (e) {
       setConfirming(false)
       if (e instanceof ApiError && e.fieldErrors) setErrors(e.fieldErrors)
@@ -100,13 +131,14 @@ function EditUserModal({ user, isMe, onClose, onSaved }: { user: PublicUser; isM
   }
   const submit = () => {
     if (!changed) return onClose()
-    if (emailChanged && !confirming) return setConfirming(true) // email changes need a second click
-    save(emailChanged)
+    // Role and email changes need a second click; a name-only change saves at once.
+    if ((emailChanged || roleChanged) && !confirming) return setConfirming(true)
+    save()
   }
 
   return (
     <Modal
-      title={confirming ? 'Change email' : 'Edit user'}
+      title={confirming ? 'Confirm changes' : 'Edit user'}
       onClose={onClose}
       footer={
         <>
@@ -120,14 +152,29 @@ function EditUserModal({ user, isMe, onClose, onSaved }: { user: PublicUser; isM
       }
     >
       {confirming ? (
-        <div className="space-y-3 text-[13px]">
-          <p className="text-ink">
-            Change {isMe ? 'your' : <b>{user.name}</b>}{isMe ? '' : "'s"} email from <b>{user.email}</b> to <b>{newEmail}</b>?
-          </p>
-          <ul className="list-disc space-y-1 pl-5 text-ink-2">
-            <li>{who} will be signed out and the current password stops working.</li>
-            <li>A reset link will be shown next. {isMe ? 'Open it' : 'Send it to them'} to set a new password, then sign in with the new email.</li>
-          </ul>
+        <div className="space-y-4 text-[13px]">
+          {roleChanged && (
+            <div>
+              <p className="text-ink">
+                Change <b>{user.name}</b> from <b>{ROLE_LABELS[user.role]}</b> to <b>{ROLE_LABELS[f.role]}</b>?
+              </p>
+              <p className="mt-1 text-ink-2">
+                {f.role === 'owner' ? 'Owners can also add and remove users, change roles and change Settings.' : 'Admins can no longer add or remove users, change roles or change Settings.'}
+              </p>
+            </div>
+          )}
+          {emailChanged && (
+            <div>
+              <p className="text-ink">
+                Change {isMe ? 'your' : <b>{user.name}</b>}
+                {isMe ? '' : "'s"} email from <b>{user.email}</b> to <b>{newEmail}</b>?
+              </p>
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-ink-2">
+                <li>{who} will be signed out and the current password stops working.</li>
+                <li>A reset link will be shown next. {isMe ? 'Open it' : 'Send it to them'} to set a new password, then sign in with the new email.</li>
+              </ul>
+            </div>
+          )}
         </div>
       ) : (
         <form
@@ -145,6 +192,25 @@ function EditUserModal({ user, isMe, onClose, onSaved }: { user: PublicUser; isM
             <input className={clsx(inputClass, errors.email && 'border-bad')} type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} autoComplete="off" />
             {errors.email && <span className="mt-1 block text-[11px] text-bad">{errors.email}</span>}
             {emailChanged && !errors.email && <span className="mt-1 block text-[11px] text-warn">Changing the email resets the password. You will be asked to confirm.</span>}
+          </Field>
+          <Field label="Role">
+            {roleLocked ? (
+              <div className="flex h-9 items-center gap-2 rounded-lg border border-line bg-canvas px-3 text-[13px] text-ink-2">
+                <Lock size={13} /> {ROLE_LABELS[user.role]}
+                <span className="text-[11px] text-ink-3">· {user.primary ? 'The primary Owner’s role cannot be changed' : 'You cannot change your own role'}</span>
+              </div>
+            ) : (
+              <>
+                <select className={inputClass} value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as Role })}>
+                  {ROLES.map((r) => (
+                    <option key={r} value={r}>
+                      {ROLE_LABELS[r]}
+                    </option>
+                  ))}
+                </select>
+                <span className="mt-1 block text-[11px] text-ink-3">{f.role === 'owner' ? 'Full control, including users and settings.' : 'Everything except managing users and settings.'}</span>
+              </>
+            )}
           </Field>
           {error && <p className="rounded-lg bg-bad-soft px-3 py-2 text-xs text-bad">{error}</p>}
           <button type="submit" hidden />
@@ -237,7 +303,6 @@ export function UsersPage() {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
-  const [pendingRole, setPendingRole] = useState<{ user: PublicUser; role: Role } | null>(null)
   const [editing, setEditing] = useState<PublicUser | null>(null)
 
   const load = useCallback(async () => {
@@ -267,16 +332,6 @@ export function UsersPage() {
     }
   }
   const replace = (u: PublicUser) => setList((prev) => (prev ?? []).map((x) => (x.id === u.id ? u : x)))
-  const confirmRole = async () => {
-    if (!pendingRole) return
-    const { user, role } = pendingRole
-    await act(user.id, async () => {
-      replace((await api<{ user: PublicUser }>(`/api/users/${user.id}`, { method: 'PATCH', body: JSON.stringify({ role }) })).user)
-      setDone(`Role updated: ${user.name} is now ${ROLE_LABELS[role]}`)
-      setTimeout(() => setDone(null), 3500)
-    })
-    setPendingRole(null)
-  }
 
   if (mode === 'preview')
     return (
@@ -342,30 +397,17 @@ export function UsersPage() {
                       </td>
                       <td className="border-r border-line px-3 py-2.5 text-ink-2">{u.email}</td>
                       <td className="border-r border-line px-3 py-2">
-                        {u.primary || isMe ? (
-                          <span className="flex items-center gap-2 px-1 text-[13px] text-ink">
-                            {ROLE_LABELS[u.role]}
-                            {u.primary && (
-                              <span title="Nobody can change, disable or remove the primary Owner." className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent">
-                                <Lock size={11} /> Primary owner
-                              </span>
-                            )}
-                          </span>
-                        ) : (
-                          <select
-                            className={clsx(inputClass, 'h-8 w-28 py-0')}
-                            value={pendingRole?.user.id === u.id ? pendingRole.role : u.role}
-                            disabled={busy === u.id}
-                            aria-label={`Role for ${u.name}`}
-                            onChange={(e) => setPendingRole({ user: u, role: e.target.value as Role })}
-                          >
-                            {ROLES.map((r) => (
-                              <option key={r} value={r}>
-                                {ROLE_LABELS[r]}
-                              </option>
-                            ))}
-                          </select>
-                        )}
+                        <span className="flex items-center gap-2 px-1 text-[13px] text-ink">
+                          {ROLE_LABELS[u.role]}
+                          {u.primary && (
+                            <span
+                              title="Nobody can change, disable or remove the primary Owner."
+                              className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent"
+                            >
+                              <Lock size={11} /> Primary owner
+                            </span>
+                          )}
+                        </span>
                       </td>
                       <td className="border-r border-line px-3 py-2.5">
                         <Badge tone={st.tone}>{st.label}</Badge>
@@ -395,7 +437,7 @@ export function UsersPage() {
                         ) : (
                           <div className="flex items-center justify-end gap-1">
                             {(!u.primary || isMe) && (
-                              <Button variant="ghost" title="Edit name and email" aria-label={`Edit ${u.name}`} onClick={() => setEditing(u)}>
+                              <Button variant="ghost" title="Edit" aria-label={`Edit ${u.name}`} onClick={() => setEditing(u)}>
                                 <Pencil size={14} />
                               </Button>
                             )}
@@ -421,7 +463,11 @@ export function UsersPage() {
                                 title={u.status === 'disabled' ? 'Enable' : 'Disable'}
                                 aria-label={`${u.status === 'disabled' ? 'Enable' : 'Disable'} ${u.name}`}
                                 disabled={busy === u.id}
-                                onClick={() => act(u.id, async () => replace((await api<{ user: PublicUser }>(`/api/users/${u.id}`, { method: 'PATCH', body: JSON.stringify({ disabled: u.status !== 'disabled' }) })).user))}
+                                onClick={() =>
+                                  act(u.id, async () =>
+                                    replace((await api<{ user: PublicUser }>(`/api/users/${u.id}`, { method: 'PATCH', body: JSON.stringify({ disabled: u.status !== 'disabled' }) })).user),
+                                  )
+                                }
                               >
                                 {u.status === 'disabled' ? <UserCheck size={14} /> : <UserX size={14} />}
                               </Button>
@@ -462,40 +508,21 @@ export function UsersPage() {
           user={editing}
           isMe={editing.id === me}
           onClose={() => setEditing(null)}
-          onSaved={(u, linkPath, emailChanged) => {
+          onSaved={(u, r) => {
             replace(u)
             setEditing(null)
-            setDone(emailChanged ? `Email changed: ${u.name} now signs in with ${u.email} after setting a new password` : `Saved: ${u.name}`)
+            setDone(
+              r.emailChanged
+                ? `Saved: ${u.name} now signs in with ${u.email} after setting a new password`
+                : r.roleChanged
+                  ? `Role updated: ${u.name} is now ${ROLE_LABELS[u.role]}`
+                  : `Saved: ${u.name}`,
+            )
             setTimeout(() => setDone(null), 5000)
-            if (linkPath) setLink({ path: linkPath, title: `Password reset link for ${u.name}`, signOut: u.id === me })
+            if (r.linkPath) setLink({ path: r.linkPath, title: `Password reset link for ${u.name}`, signOut: u.id === me })
             else if (u.id === me) refresh()
           }}
         />
-      )}
-      {pendingRole && (
-        <Modal
-          title="Change role"
-          onClose={() => setPendingRole(null)}
-          footer={
-            <>
-              <Button variant="ghost" onClick={() => setPendingRole(null)} disabled={busy === pendingRole.user.id}>
-                Cancel
-              </Button>
-              <Button variant="primary" onClick={confirmRole} disabled={busy === pendingRole.user.id}>
-                {busy === pendingRole.user.id && <Loader2 size={14} className="animate-spin" />} Confirm
-              </Button>
-            </>
-          }
-        >
-          <p className="text-[13px] text-ink">
-            Change <b>{pendingRole.user.name}</b> from <b>{ROLE_LABELS[pendingRole.user.role]}</b> to <b>{ROLE_LABELS[pendingRole.role]}</b>?
-          </p>
-          <p className="mt-2 text-[13px] text-ink-2">
-            {pendingRole.role === 'owner'
-              ? 'Owners can also add and remove users, change roles and change Settings.'
-              : 'Admins can no longer add or remove users, change roles or change Settings.'}
-          </p>
-        </Modal>
       )}
       {link && (
         <LinkBox
