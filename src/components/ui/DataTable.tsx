@@ -9,7 +9,9 @@ export interface Column<T> {
   render: (row: T) => ReactNode
   /** Value used for sorting; null always sorts last. */
   sortValue?: (row: T) => number | string | null
-  align?: 'left' | 'right'
+  align?: 'left' | 'right' | 'center'
+  /** Header alignment when it differs from the cells (e.g. centered titles over right-aligned numbers) */
+  headerAlign?: 'left' | 'right' | 'center'
   className?: string
 }
 
@@ -62,7 +64,7 @@ export function DataTable<T>({ rows, columns, rowKey, defaultSort, searchable, s
               {columns.map((c) => {
                 const active = sort?.key === c.key
                 return (
-                  <th key={c.key} scope="col" className={clsx('whitespace-nowrap border-b-2 border-r border-b-line-strong border-r-line px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-ink-2 last:border-r-0', c.align === 'right' ? 'text-right' : 'text-left', c.className)}>
+                  <th key={c.key} scope="col" className={clsx('whitespace-nowrap border-b-2 border-r border-b-line-strong border-r-line px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-ink-2 last:border-r-0', (c.headerAlign ?? c.align) === 'right' ? 'text-right' : (c.headerAlign ?? c.align) === 'center' ? 'text-center' : 'text-left', c.className)}>
                     {c.sortValue ? (
                       <button
                         className={clsx('inline-flex items-center gap-1 uppercase tracking-wide hover:text-ink', active && 'text-ink')}
@@ -90,7 +92,7 @@ export function DataTable<T>({ rows, columns, rowKey, defaultSort, searchable, s
               shown.map((r) => (
                 <tr key={rowKey(r)} className="border-b border-line-strong/70 last:border-0 even:bg-canvas/40 hover:bg-accent-soft/50">
                   {columns.map((c) => (
-                    <td key={c.key} className={clsx('whitespace-nowrap border-r border-line px-3 tabular last:border-r-0', dense ? 'py-2' : 'py-2.5', c.align === 'right' ? 'text-right' : 'text-left', c.className)}>
+                    <td key={c.key} className={clsx('whitespace-nowrap border-r border-line px-3 tabular last:border-r-0', dense ? 'py-2' : 'py-2.5', c.align === 'right' ? 'text-right' : c.align === 'center' ? 'text-center' : 'text-left', c.className)}>
                       {c.render(r)}
                     </td>
                   ))}

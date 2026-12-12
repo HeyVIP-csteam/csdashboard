@@ -98,11 +98,11 @@ export function PeaksPage() {
             rowKey={(r) => r.brand}
             columns={[
               { key: 'brand', header: 'Brand', className: 'w-[18%]', render: (r) => <span className="flex items-center gap-2 font-medium text-ink"><span className="h-2 w-2 rounded-full" style={{ background: BRAND_COLORS[r.brand] }} />{r.brand}</span> },
-              { key: 'avg', header: 'Avg / day', align: 'right', className: 'w-[14%]', render: (r) => fmtInt(r.avg), sortValue: (r) => r.avg },
-              { key: 'peakDate', header: 'Peak day', className: 'w-[17%]', render: (r) => (r.peak ? fmtDate(r.peak.date, { day: 'numeric', month: 'short' }) : 'N/A'), sortValue: (r) => r.peak?.date ?? null },
-              { key: 'peak', header: 'Peak chats', align: 'right', className: 'w-[17%]', render: (r) => (r.peak ? fmtInt(r.peak.total) : 'N/A'), sortValue: (r) => r.peak?.total ?? null },
-              { key: 'lowDate', header: 'Lowest day', className: 'w-[17%]', render: (r) => (r.low ? fmtDate(r.low.date, { day: 'numeric', month: 'short' }) : 'N/A'), sortValue: (r) => r.low?.date ?? null },
-              { key: 'low', header: 'Lowest chats', align: 'right', className: 'w-[17%]', render: (r) => (r.low ? fmtInt(r.low.total) : 'N/A'), sortValue: (r) => r.low?.total ?? null },
+              { key: 'avg', header: 'Avg / day', align: 'right', headerAlign: 'center', className: 'w-[14%]', render: (r) => fmtInt(r.avg), sortValue: (r) => r.avg },
+              { key: 'peakDate', header: 'Peak day', align: 'right', headerAlign: 'center', className: 'w-[17%]', render: (r) => (r.peak ? fmtDate(r.peak.date, { day: 'numeric', month: 'long' }) : 'N/A'), sortValue: (r) => r.peak?.date ?? null },
+              { key: 'peak', header: 'Peak chats', align: 'right', headerAlign: 'center', className: 'w-[17%]', render: (r) => (r.peak ? fmtInt(r.peak.total) : 'N/A'), sortValue: (r) => r.peak?.total ?? null },
+              { key: 'lowDate', header: 'Lowest day', align: 'right', headerAlign: 'center', className: 'w-[17%]', render: (r) => (r.low ? fmtDate(r.low.date, { day: 'numeric', month: 'long' }) : 'N/A'), sortValue: (r) => r.low?.date ?? null },
+              { key: 'low', header: 'Lowest chats', align: 'right', headerAlign: 'center', className: 'w-[17%]', render: (r) => (r.low ? fmtInt(r.low.total) : 'N/A'), sortValue: (r) => r.low?.total ?? null },
             ]}
           />
         </Card>
