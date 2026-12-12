@@ -10,6 +10,7 @@ import {
   Eye,
   EyeOff,
   FileInput,
+  History as HistoryIcon,
   KeyRound,
   Loader2,
   Play,
@@ -159,7 +160,14 @@ export function IcxAutomationPage() {
 
   return (
     <>
-      <PageHeader actions={<span className="text-xs text-ink-3">{st.config.autoEnabled ? `Automatic run every day at ${hourLabel(st.config.autoHour)} (GMT+8)` : 'Automatic run is off'}</span>} />
+      <PageHeader
+        actions={
+          <>
+            <span className="text-xs text-ink-3">{st.config.autoEnabled ? `Automatic run every day at ${hourLabel(st.config.autoHour)} (GMT+8)` : 'Automatic run is off'}</span>
+            <RunHistoryButton history={st.history} onRefresh={() => void load()} onOpen={async (id) => setDetails((await api<{ job: IcxJobView }>(`/api/icx/jobs/${id}`)).job)} />
+          </>
+        }
+      />
       <div className="space-y-4">
         <SetupChecklist st={st} />
 
@@ -212,7 +220,6 @@ export function IcxAutomationPage() {
         </div>
 
         <ConfigCard st={st} onChange={setSt} />
-        <HistoryCard history={st.history} onOpen={async (id) => setDetails((await api<{ job: IcxJobView }>(`/api/icx/jobs/${id}`)).job)} />
       </div>
 
       {dialog && <RunDialog {...dialog} onClose={() => setDialog(null)} onStart={start} />}
@@ -1007,34 +1014,50 @@ function ImportModal({ base, onClose, onApply }: { base: IcxConfig; onClose: () 
 
 // ─────────────────────────── history and details ───────────────────────────
 
-function HistoryCard({ history, onOpen }: { history: IcxJobView[]; onOpen: (id: string) => void }) {
+function RunHistoryButton({ history, onOpen, onRefresh }: { history: IcxJobView[]; onOpen: (id: string) => void; onRefresh: () => void }) {
+  const [open, setOpen] = useState(false)
   return (
-    <Card title="Run history" subtitle="The last 30 runs, newest first">
-      <DataTable
-        rows={history}
-        rowKey={(r) => r.id}
-        dense
-        empty="No runs yet"
-        columns={[
-          { key: 'time', header: 'Time', render: (r) => fmtTimestamp(r.createdAt), sortValue: (r) => r.createdAt },
-          { key: 'report', header: 'Report', render: (r) => JOB_LABELS[r.kind] },
-          { key: 'type', header: 'Type', align: 'center', render: (r) => (r.trigger === 'auto' ? 'Automatic' : r.dryRun ? 'Test' : 'Manual') },
-          { key: 'label', header: 'Range', render: (r) => r.label },
-          { key: 'status', header: 'Result', align: 'center', render: (r) => <Badge tone={STATUS_BADGE[r.status].tone}>{STATUS_BADGE[r.status].label}</Badge> },
-          { key: 'msg', header: 'Details', className: '!whitespace-normal min-w-[200px]', render: (r) => <span className="text-ink-3">{r.message ?? ''}</span> },
-          {
-            key: 'open',
-            header: '',
-            align: 'center',
-            render: (r) => (
-              <button className="text-xs font-medium text-accent hover:underline" onClick={() => onOpen(r.id)}>
-                Open
-              </button>
-            ),
-          },
-        ]}
-      />
-    </Card>
+    <>
+      <Button
+        onClick={() => {
+          onRefresh()
+          setOpen(true)
+        }}
+      >
+        <HistoryIcon size={14} /> Run history
+      </Button>
+      {open && (
+        <Modal title="Run history" description="The last 30 runs, newest first: automatic, manual and test runs. Open one to see every day or week." onClose={() => setOpen(false)} width="max-w-5xl">
+          <DataTable
+            rows={history}
+            rowKey={(r) => r.id}
+            dense
+            searchable
+            searchText={(r) => `${JOB_LABELS[r.kind]} ${r.label} ${r.message ?? ''} ${STATUS_BADGE[r.status].label}`}
+            empty="No runs yet"
+            columns={[
+              { key: 'time', header: 'Time', className: 'w-[15%]', render: (r) => fmtTimestamp(r.createdAt), sortValue: (r) => r.createdAt },
+              { key: 'report', header: 'Report', className: 'w-[14%]', render: (r) => JOB_LABELS[r.kind] },
+              { key: 'type', header: 'Type', align: 'center', className: 'w-[9%]', render: (r) => (r.trigger === 'auto' ? 'Automatic' : r.dryRun ? 'Test' : 'Manual') },
+              { key: 'label', header: 'Range', className: '!whitespace-normal w-[18%]', render: (r) => r.label },
+              { key: 'status', header: 'Result', align: 'center', className: 'w-[10%]', render: (r) => <Badge tone={STATUS_BADGE[r.status].tone}>{STATUS_BADGE[r.status].label}</Badge> },
+              { key: 'msg', header: 'Details', className: '!whitespace-normal min-w-[200px]', render: (r) => <span className="text-ink-3">{r.message ?? ''}</span> },
+              {
+                key: 'open',
+                header: '',
+                align: 'center',
+                className: 'w-[6%]',
+                render: (r) => (
+                  <button className="text-xs font-medium text-accent hover:underline" onClick={() => onOpen(r.id)}>
+                    Open
+                  </button>
+                ),
+              },
+            ]}
+          />
+        </Modal>
+      )}
+    </>
   )
 }
 
