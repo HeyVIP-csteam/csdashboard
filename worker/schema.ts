@@ -54,6 +54,7 @@ const STATEMENTS = [
     role          TEXT NOT NULL CHECK (role IN ('owner', 'admin')),
     password_hash TEXT,
     status        TEXT NOT NULL CHECK (status IN ('active', 'invited', 'disabled')),
+    primary_owner INTEGER NOT NULL DEFAULT 0,
     created_at    TEXT NOT NULL,
     updated_at    TEXT NOT NULL,
     last_login_at TEXT
@@ -84,6 +85,7 @@ const ADDED_COLUMNS: { table: string; column: string; ddl: string }[] = [
   { table: 'data_sources', column: 'team', ddl: "ALTER TABLE data_sources ADD COLUMN team TEXT NOT NULL DEFAULT 'all'" },
   { table: 'data_sources', column: 'last_sync_attempt_at', ddl: 'ALTER TABLE data_sources ADD COLUMN last_sync_attempt_at TEXT' },
   { table: 'data_sources', column: 'last_sync_error', ddl: 'ALTER TABLE data_sources ADD COLUMN last_sync_error TEXT' },
+  { table: 'users', column: 'primary_owner', ddl: 'ALTER TABLE users ADD COLUMN primary_owner INTEGER NOT NULL DEFAULT 0' },
 ]
 
 async function upgrade(db: D1Database): Promise<void> {
@@ -97,6 +99,13 @@ async function upgrade(db: D1Database): Promise<void> {
       }
     }
   }
+  // Exactly one primary Owner: the account created first (the one made with SETUP_CODE).
+  await db
+    .prepare(
+      `UPDATE users SET primary_owner = 1 WHERE id = (SELECT id FROM users WHERE role = 'owner' ORDER BY created_at LIMIT 1)
+       AND NOT EXISTS (SELECT 1 FROM users WHERE primary_owner = 1)`,
+    )
+    .run()
 }
 
 let ready: Promise<void> | null = null

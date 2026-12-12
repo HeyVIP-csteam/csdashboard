@@ -11,6 +11,8 @@ export interface PublicUser {
   status: UserStatus
   createdAt: string
   lastLoginAt: string | null
+  /** The primary Owner (created at setup): nobody can change their role, disable or remove them. */
+  primary: boolean
 }
 
 export interface AuthState {

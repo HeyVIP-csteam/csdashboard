@@ -32,9 +32,10 @@ export interface UserRow {
   created_at: string
   updated_at: string
   last_login_at: string | null
+  primary_owner?: number
 }
 
-export const toPublicUser = (r: UserRow): PublicUser => ({ id: r.id, email: r.email, name: r.name, role: r.role, status: r.status, createdAt: r.created_at, lastLoginAt: r.last_login_at })
+export const toPublicUser = (r: UserRow): PublicUser => ({ id: r.id, email: r.email, name: r.name, role: r.role, status: r.status, createdAt: r.created_at, lastLoginAt: r.last_login_at, primary: r.primary_owner === 1 })
 
 const nowIso = () => new Date().toISOString()
 
@@ -137,7 +138,7 @@ auth.post('/setup', async (c) => {
   const id = crypto.randomUUID()
   const now = nowIso()
   try {
-    await c.env.DB.prepare(`INSERT INTO users (id, email, name, role, password_hash, status, created_at, updated_at) VALUES (?, ?, ?, 'owner', ?, 'active', ?, ?)`)
+    await c.env.DB.prepare(`INSERT INTO users (id, email, name, role, password_hash, status, primary_owner, created_at, updated_at) VALUES (?, ?, ?, 'owner', ?, 'active', 1, ?, ?)`)
       .bind(id, normaliseEmail(body.email!), body.name!.trim(), await hashPassword(body.password!), now, now)
       .run()
   } catch {

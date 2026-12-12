@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import clsx from 'clsx'
-import { Check, Copy, KeyRound, Link2, Loader2, Minus, Plus, Trash2, UserX, UserCheck } from 'lucide-react'
+import { Check, Copy, KeyRound, Link2, Loader2, Lock, Minus, Plus, Trash2, UserX, UserCheck } from 'lucide-react'
 import type { PublicUser } from '../../shared/auth'
 import { PERMISSIONS, ROLE_LABELS, ROLE_PERMISSIONS, type Permission } from '../../shared/permissions'
 import type { Role } from '../../shared/types'
@@ -154,6 +154,8 @@ export function UsersPage() {
   const [busy, setBusy] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [done, setDone] = useState<string | null>(null)
+  const [pendingRole, setPendingRole] = useState<{ user: PublicUser; role: Role } | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -182,6 +184,16 @@ export function UsersPage() {
     }
   }
   const replace = (u: PublicUser) => setList((prev) => (prev ?? []).map((x) => (x.id === u.id ? u : x)))
+  const confirmRole = async () => {
+    if (!pendingRole) return
+    const { user, role } = pendingRole
+    await act(user.id, async () => {
+      replace((await api<{ user: PublicUser }>(`/api/users/${user.id}`, { method: 'PATCH', body: JSON.stringify({ role }) })).user)
+      setDone(`Role updated: ${user.name} is now ${ROLE_LABELS[role]}`)
+      setTimeout(() => setDone(null), 3500)
+    })
+    setPendingRole(null)
+  }
 
   if (mode === 'preview')
     return (
@@ -203,6 +215,11 @@ export function UsersPage() {
         }
       />
 
+      {done && (
+        <div role="status" className="mb-4 flex items-center gap-2 rounded-lg bg-good-soft px-4 py-2.5 text-xs font-medium text-good">
+          <Check size={14} /> {done}
+        </div>
+      )}
       {notice && (
         <div role="status" className="mb-4 flex items-start justify-between gap-3 rounded-lg bg-bad-soft px-4 py-2.5 text-xs text-bad">
           <span>{notice}</span>
@@ -242,19 +259,30 @@ export function UsersPage() {
                       </td>
                       <td className="border-r border-line px-3 py-2.5 text-ink-2">{u.email}</td>
                       <td className="border-r border-line px-3 py-2">
-                        <select
-                          className={clsx(inputClass, 'h-8 w-28 py-0')}
-                          value={u.role}
-                          disabled={busy === u.id}
-                          aria-label={`Role for ${u.name}`}
-                          onChange={(e) => act(u.id, async () => replace((await api<{ user: PublicUser }>(`/api/users/${u.id}`, { method: 'PATCH', body: JSON.stringify({ role: e.target.value }) })).user))}
-                        >
-                          {ROLES.map((r) => (
-                            <option key={r} value={r}>
-                              {ROLE_LABELS[r]}
-                            </option>
-                          ))}
-                        </select>
+                        {u.primary || isMe ? (
+                          <span className="flex items-center gap-2 px-1 text-[13px] text-ink">
+                            {ROLE_LABELS[u.role]}
+                            {u.primary && (
+                              <span title="Nobody can change, disable or remove the primary Owner." className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent">
+                                <Lock size={11} /> Primary owner
+                              </span>
+                            )}
+                          </span>
+                        ) : (
+                          <select
+                            className={clsx(inputClass, 'h-8 w-28 py-0')}
+                            value={pendingRole?.user.id === u.id ? pendingRole.role : u.role}
+                            disabled={busy === u.id}
+                            aria-label={`Role for ${u.name}`}
+                            onChange={(e) => setPendingRole({ user: u, role: e.target.value as Role })}
+                          >
+                            {ROLES.map((r) => (
+                              <option key={r} value={r}>
+                                {ROLE_LABELS[r]}
+                              </option>
+                            ))}
+                          </select>
+                        )}
                       </td>
                       <td className="border-r border-line px-3 py-2.5">
                         <Badge tone={st.tone}>{st.label}</Badge>
@@ -283,7 +311,7 @@ export function UsersPage() {
                           </div>
                         ) : (
                           <div className="flex items-center justify-end gap-1">
-                            {u.status !== 'disabled' && (
+                            {u.status !== 'disabled' && (!u.primary || isMe) && (
                               <Button
                                 variant="ghost"
                                 title={u.status === 'invited' ? 'New setup link' : 'Password reset link'}
@@ -299,7 +327,7 @@ export function UsersPage() {
                                 {u.status === 'invited' ? <Link2 size={14} /> : <KeyRound size={14} />}
                               </Button>
                             )}
-                            {!isMe && (
+                            {!isMe && !u.primary && (
                               <Button
                                 variant="ghost"
                                 title={u.status === 'disabled' ? 'Enable' : 'Disable'}
@@ -310,7 +338,7 @@ export function UsersPage() {
                                 {u.status === 'disabled' ? <UserCheck size={14} /> : <UserX size={14} />}
                               </Button>
                             )}
-                            {!isMe && (
+                            {!isMe && !u.primary && (
                               <Button variant="ghost" title="Remove" aria-label={`Remove ${u.name}`} onClick={() => setConfirmDelete(u.id)}>
                                 <Trash2 size={14} />
                               </Button>
@@ -340,6 +368,31 @@ export function UsersPage() {
             setLink({ path, title: `Setup link for ${u.name}` })
           }}
         />
+      )}
+      {pendingRole && (
+        <Modal
+          title="Change role"
+          onClose={() => setPendingRole(null)}
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setPendingRole(null)} disabled={busy === pendingRole.user.id}>
+                Cancel
+              </Button>
+              <Button variant="primary" onClick={confirmRole} disabled={busy === pendingRole.user.id}>
+                {busy === pendingRole.user.id && <Loader2 size={14} className="animate-spin" />} Confirm
+              </Button>
+            </>
+          }
+        >
+          <p className="text-[13px] text-ink">
+            Change <b>{pendingRole.user.name}</b> from <b>{ROLE_LABELS[pendingRole.user.role]}</b> to <b>{ROLE_LABELS[pendingRole.role]}</b>?
+          </p>
+          <p className="mt-2 text-[13px] text-ink-2">
+            {pendingRole.role === 'owner'
+              ? 'Owners can also add and remove users, change roles and change Settings.'
+              : 'Admins can no longer add or remove users, change roles or change Settings.'}
+          </p>
+        </Modal>
       )}
       {link && <LinkBox path={link.path} title={link.title} onClose={() => setLink(null)} />}
     </>

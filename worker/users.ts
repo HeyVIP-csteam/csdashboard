@@ -3,6 +3,11 @@
  * Owners add people by email and role; the API returns a one-time setup link
  * that the Owner sends to the person. The last active Owner cannot be removed,
  * disabled or demoted, so the system can always be administered.
+ *
+ * The primary Owner (the account created at setup) is protected: no one, not
+ * even another Owner or themselves, can change their role, disable or remove
+ * them, and only they can create a password reset link for their own account.
+ * Nobody can change their own role.
  */
 import { Hono } from 'hono'
 import { isRole, normaliseEmail, validateEmail, validateName } from '../shared/auth'
@@ -20,9 +25,10 @@ async function activeOwners(db: D1Database): Promise<number> {
 }
 
 const LAST_OWNER = { error: 'last_owner', message: 'There must always be at least one active Owner.' }
+const PRIMARY = { error: 'primary_owner', message: 'The primary Owner cannot be changed, disabled or removed.' }
 
 users.get('/', async (c) => {
-  const { results } = await c.env.DB.prepare('SELECT * FROM users ORDER BY role DESC, name').all<UserRow>()
+  const { results } = await c.env.DB.prepare('SELECT * FROM users ORDER BY primary_owner DESC, role DESC, name').all<UserRow>()
   return c.json({ users: results.map(toPublicUser), me: c.get('userId') })
 })
 
@@ -61,8 +67,11 @@ users.patch('/:id', async (c) => {
   } catch {
     /* empty */
   }
+  if (target.primary_owner === 1) return c.json(PRIMARY, 403)
   const role = body.role === undefined ? target.role : body.role
   if (!isRole(role)) return c.json({ error: 'invalid', message: 'Invalid role' }, 400)
+  if (target.id === c.get('userId') && role !== target.role) return c.json({ error: 'own_role', message: 'You cannot change your own role.' }, 403)
+  if (target.id === c.get('userId') && body.disabled === true) return c.json({ error: 'own_account', message: 'You cannot disable your own account.' }, 403)
   let status = target.status
   if (body.disabled === true) status = 'disabled'
   else if (body.disabled === false && target.status === 'disabled') status = target.password_hash ? 'active' : 'invited'
@@ -80,6 +89,7 @@ users.patch('/:id', async (c) => {
 users.post('/:id/link', async (c) => {
   const target = await c.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(c.req.param('id')).first<UserRow>()
   if (!target) return c.json({ error: 'not_found' }, 404)
+  if (target.primary_owner === 1 && target.id !== c.get('userId')) return c.json({ error: 'primary_owner', message: 'Only the primary Owner can create a password link for their own account.' }, 403)
   if (target.status === 'disabled') return c.json({ error: 'disabled', message: 'Enable the account before sending a link.' }, 409)
   const token = await createInvite(c.env.DB, target.id)
   return c.json({ linkPath: `/invite/${token}` })
@@ -89,6 +99,8 @@ users.delete('/:id', async (c) => {
   const id = c.req.param('id')
   const target = await c.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first<UserRow>()
   if (!target) return c.json({ error: 'not_found' }, 404)
+  if (target.primary_owner === 1) return c.json(PRIMARY, 403)
+  if (target.id === c.get('userId')) return c.json({ error: 'own_account', message: 'You cannot remove your own account.' }, 403)
   if (target.role === 'owner' && target.status === 'active' && (await activeOwners(c.env.DB)) <= 1) return c.json(LAST_OWNER, 409)
   await c.env.DB.batch([
     c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id),
