@@ -472,16 +472,24 @@ export function IcxAutomationPage() {
 
           <Card
             title="Runs"
-            subtitle="Click a run to see each day or week"
+            subtitle="The latest 10 runs · click a run to see each day or week"
             action={
               <div className="flex items-center gap-3">
                 <Button className="!px-2.5 !py-1 !text-xs" onClick={() => setPop('all')}>
-                  <HistoryIcon size={13} /> All runs
+                  <HistoryIcon size={13} /> All runs history
                 </Button>
               </div>
             }
           >
             <RunsTable runs={runs.slice(0, 10)} onOpen={openDetails} empty={`No ${JOB_LABELS[sel]} runs yet`} />
+            {runs.length > 10 && (
+              <div className="mt-3 flex items-center justify-between text-xs text-ink-3">
+                <span>Showing the latest 10 of {runs.length} runs</span>
+                <button className="font-medium text-accent hover:underline" onClick={() => setPop('all')}>
+                  Open all runs history
+                </button>
+              </div>
+            )}
           </Card>
         </div>
       </div>
@@ -496,7 +504,7 @@ export function IcxAutomationPage() {
       )}
       {pop === 'schedule' && <ScheduleModal st={st} onChange={setSt} onClose={() => setPop(null)} />}
       {pop === 'all' && (
-        <Modal title="All runs" description="The last 80 runs of both reports: automatic, manual and test runs." onClose={() => setPop(null)} width="max-w-5xl">
+        <Modal title="All runs history" description="Both reports, newest first: automatic, manual and test runs (last 80)." onClose={() => setPop(null)} width="max-w-5xl">
           <RunsTable runs={st.history} onOpen={openDetails} showReport searchable empty="No runs yet" />
         </Modal>
       )}
