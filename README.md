@@ -5,7 +5,8 @@ valleys, SLA performance and QA mistakes (Internal and Outsource teams), read fr
 Google Sheets, with interactive offline HTML management reports.
 
 > **Status:** live on Cloudflare Pages. Sign-in with Owner / Admin roles, Google Sheets sync
-> (Refresh button plus automatic refresh), all analytics pages, Management Reports, Settings.
+> (Refresh button plus automatic refresh), all analytics pages, Management Reports, Settings,
+> ICX Automation (reads ICX and writes the Daily chat and Skill reports into the sheets, by hand or daily).
 > Progress: [docs/CHECKLIST.md](docs/CHECKLIST.md)
 
 ## Stack
@@ -25,6 +26,7 @@ src/         React app
   reports/   Interactive HTML report (data model + self-contained template)
 worker/      API (Hono), served by functions/api/[[path]].ts on Cloudflare Pages
 functions/   Cloudflare Pages Functions
+cron-worker/ Tiny scheduled Worker that starts the daily ICX run (Pages has no cron)
 docs/        Data dictionary, KPI formulas, environment, checklist
 ```
 

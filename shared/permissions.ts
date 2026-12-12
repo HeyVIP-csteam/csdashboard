@@ -14,6 +14,7 @@ export const PERMISSIONS = {
   viewLogs: 'View sync history',
   manageUsers: 'Add users, change roles, disable or remove users',
   manageSettings: 'Change Settings (SLA targets, containment target, automatic refresh, default date range)',
+  manageIcx: 'Run ICX Automation and change its login, schedule and settings',
 } as const
 
 export type Permission = keyof typeof PERMISSIONS

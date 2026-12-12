@@ -37,6 +37,8 @@ Pages project → **Settings → Variables and Secrets** → add as **Secret** f
 |---|---|
 | `GOOGLE_SA_KEY` | Phase 3 — Google service account JSON key |
 | `SETUP_CODE` | One-time code to create the first Owner account (can be deleted afterwards) |
+| `ICX_KEY` | ICX Automation — random string (32+ characters) that encrypts the saved ICX login |
+| `CRON_SECRET` | ICX Automation — random string (32+ characters) shared with the cron Worker |
 
 Never set `APP_ENV=development` in Cloudflare. Production uses `APP_ENV=production`, where every
 protected API route refuses requests until sign-in (Phase 7) exists.
@@ -75,3 +77,52 @@ are refused by the API.
 5. Add other people in **User Management → Add user**; each gets a one-time setup link (valid 7 days) to share privately. Edit (pencil) changes name, email and role. A role change asks for confirmation; nobody can change their own role or the primary Owner's role. a name change applies at once; an email change asks for confirmation, signs the person out, clears the password and shows a reset link they use to set a new one.
 
 Sessions are random tokens stored hashed in D1 (7 days, HttpOnly cookie). Passwords use PBKDF2-SHA256. Sign-in locks for 15 minutes after 8 failed attempts.
+
+## ICX Automation
+
+The dashboard reads report numbers from ICX and writes them into the existing Google Sheets — the
+same work the Apps Scripts `BotAgentReport.gs` and `WeeklyReport.gs` did. The sheets stay the record;
+the dashboard re-reads them after every run. Only Owners can open the page, run it or change it.
+
+| Report | Read from ICX | Written to |
+|---|---|---|
+| Daily chat report | `conversations/overview` per brand bot, per day | month tab → "Day -N" row → each brand's Agent and Bot column |
+| Skill report | `agents/performance/leaderboard` for all listed teams, per week (1-7 / 8-14 / 15-21 / 22-end) | month tab → Week block (D / J / P / V), rows 3–40, matched by agent name; Internal and Outsource sheets each fill their own list |
+
+Same rules as the scripts: whole week first, day by day when ICX times out (3 tries per day); time
+columns written as text "Xm Ys"; CSAT as set in the page (default as the sheets: 3.7 → 3.70%);
+finished weeks keep refreshing for 2 days; a manual month run skips filled finished weeks unless
+"Re-run filled weeks" is ticked; the automatic run rewrites every started week of the month and, on
+the 1st–2nd, last month's Week 4. Only the listed cells are written.
+
+### One-time set-up
+
+1. **Sheets:** share the Daily chat report and both Skill reports with the service account email as
+   **Editor** (Viewer is enough for the other sheets). They must be connected in Data Sources with
+   the right year.
+2. **Secrets** (Pages project → Settings → Variables and Secrets → type *Secret*, Production):
+   `ICX_KEY` and `CRON_SECRET`, each a different random value. One way to make one: open any web
+   page, press F12 → Console, type `crypto.randomUUID() + crypto.randomUUID()` and copy the result.
+   Then **Deployments → latest → Retry deployment** so the new secrets are picked up.
+3. **Cron Worker** (Pages has no schedule of its own):
+   Workers & Pages → Create → Worker → name it `heyvip-icx-cron` → Deploy → Edit code → replace
+   everything with [`cron-worker/index.js`](../cron-worker/index.js) → Deploy. Then in the Worker's
+   Settings: Variables → add `PAGES_URL` = `https://heyvip-csdashboard.pages.dev` and secret
+   `CRON_SECRET` = the same value as in the Pages project; Triggers → Cron → `0 * * * *` (every hour).
+   Free plan; the page shows "Cron Worker connected" after its first check.
+4. **ICX Automation page:** *Import from Apps Script* (paste the three scripts; only their SETTINGS
+   are read), check the brands, teams and aliases, Save. Add the ICX login (it is tested before it
+   is saved; the password is encrypted and never shown again).
+5. Run **Test (no write)** for a day and a month and compare with the sheets. Then turn the
+   **Automatic run** on (default 04:00 Taipei time; any hour can be chosen).
+6. In each Google Sheet, turn the Apps Script's auto check / daily auto-update **off** and use
+   *Remove ICX login* there, so the password no longer sits in Script Properties.
+
+### How runs work
+
+- A run is split into small steps (one day, or one part of a week) so no request comes near the
+  Workers limits. The page runs the steps while it is open; the hourly cron Worker starts the
+  automatic run when it is due and finishes any run left unfinished.
+- One run at a time. Failed days or weeks can be retried from the run panel (a day retries only the
+  brands that failed).
+- Run history (last 30) is on the page; a test run shows "now → new" for every cell it would write.

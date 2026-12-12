@@ -8,6 +8,10 @@ export interface Env {
   GOOGLE_SA_KEY?: string
   /** Secret: one-time code that allows creating the first Owner account. */
   SETUP_CODE?: string
+  /** Secret: random string used to encrypt the ICX login saved in ICX Automation. */
+  ICX_KEY?: string
+  /** Secret: shared with the cron Worker that starts the automatic ICX run every hour. */
+  CRON_SECRET?: string
 }
 
 export interface AppEnv {

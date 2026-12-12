@@ -7,6 +7,7 @@
  *   /api/users/*                User Management (Owner)
  *   /api/sources/*              Data Sources (Owner, Admin)
  *   /api/data, /api/sync/*      synced dashboard data and Refresh
+ *   /api/icx/*                  ICX Automation (Owner); /api/icx/cron for the cron Worker
  * Every protected route checks the signed-in user's role on the server.
  */
 import { Hono } from 'hono'
@@ -19,6 +20,7 @@ import { sources } from './sources'
 import { data } from './sync'
 import { settings } from './settings'
 import { users } from './users'
+import { icx } from './icx'
 
 const app = new Hono<AppEnv>()
 
@@ -41,11 +43,11 @@ app.use('/api/*', async (c, next) => {
   await next()
 })
 
-
 app.route('/api/auth', auth)
 app.route('/api/users', users)
 app.route('/api/sources', sources)
 app.route('/api/settings', settings)
+app.route('/api/icx', icx)
 app.route('/api', data)
 
 app.notFound((c) => c.json({ error: 'not_found' }, 404))

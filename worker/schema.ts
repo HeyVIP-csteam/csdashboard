@@ -78,6 +78,22 @@ const STATEMENTS = [
     failures     INTEGER NOT NULL,
     window_start TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS icx_jobs (
+    id          TEXT PRIMARY KEY,
+    kind        TEXT NOT NULL,
+    trigger     TEXT NOT NULL,
+    dry_run     INTEGER NOT NULL DEFAULT 0,
+    status      TEXT NOT NULL,
+    label       TEXT NOT NULL,
+    state_json  TEXT NOT NULL,
+    message     TEXT,
+    created_by  TEXT,
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL,
+    finished_at TEXT,
+    lease_until TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_icx_jobs_status ON icx_jobs (status, created_at)`,
 ]
 
 /** Columns added after a table was first created (CREATE IF NOT EXISTS never changes an existing table). */

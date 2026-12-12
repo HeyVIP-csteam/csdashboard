@@ -1,4 +1,4 @@
-import { CalendarDays, Bot, Database, FileText, LayoutDashboard, Settings, ShieldAlert, Users, UserCog, Activity } from 'lucide-react'
+import { CalendarDays, Bot, Database, FileText, LayoutDashboard, Settings, ShieldAlert, Users, UserCog, Activity, Workflow } from 'lucide-react'
 import type { ComponentType } from 'react'
 import type { Permission } from '../../../shared/permissions'
 
@@ -31,6 +31,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
     group: 'Administration',
     items: [
       { path: '/sources', label: 'Data Sources', icon: Database, requires: 'manageSources' },
+      { path: '/icx', label: 'ICX Automation', icon: Workflow, requires: 'manageIcx' },
       { path: '/users', label: 'User Management', icon: UserCog, requires: 'manageUsers' },
       { path: '/settings', label: 'Settings', icon: Settings, requires: 'manageSettings' },
     ],

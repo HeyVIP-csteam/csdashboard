@@ -68,6 +68,12 @@
 - [x] GitHub → Cloudflare Pages continuous deployment verified
 - [x] Production deploy (after sign-in and roles were in place)
 
+## Phase 9 — ICX Automation
+- [x] Read ICX (auto login, token refresh) and write the Daily chat report and Skill reports into the sheets, same logic as the Apps Scripts
+- [x] Owner-only page: login (encrypted), schedule (default 04:00), manual runs, test runs with "now → new", settings with import from Apps Script, history
+- [x] Hourly cron Worker; runs split into small steps; retry failed days/weeks
+- [ ] Set up secrets and cron Worker, test against real ICX, then turn off the Apps Script triggers
+
 ## Open items from the team
 - [x] Outsource agent data (Skill and Mistake report sheets added)
 - [x] GitHub write access for Claude on `HeyVIP-csteam/csdashboard`

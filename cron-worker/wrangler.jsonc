@@ -1,0 +1,9 @@
+{
+  // Optional: deploy with `npx wrangler deploy` from this folder instead of pasting index.js
+  // in the Cloudflare dashboard. Set CRON_SECRET with `npx wrangler secret put CRON_SECRET`.
+  "name": "heyvip-icx-cron",
+  "main": "index.js",
+  "compatibility_date": "2026-12-01",
+  "triggers": { "crons": ["0 * * * *"] },
+  "vars": { "PAGES_URL": "https://heyvip-csdashboard.pages.dev" }
+}

@@ -8,7 +8,9 @@
  */
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token'
-const SCOPES = ['https://www.googleapis.com/auth/spreadsheets.readonly', 'https://www.googleapis.com/auth/drive.metadata.readonly']
+// Read and write: ICX Automation writes report numbers into the sheets. Google still only lets the
+// service account write to sheets shared with it as Editor; Viewer sheets stay read-only.
+const SCOPES = ['https://www.googleapis.com/auth/spreadsheets', 'https://www.googleapis.com/auth/drive.metadata.readonly']
 
 interface ServiceAccountKey {
   client_email: string
@@ -49,7 +51,10 @@ function b64url(data: ArrayBuffer | Uint8Array | string): string {
 }
 
 async function importPrivateKey(pem: string): Promise<CryptoKey> {
-  const body = pem.replace(/-----(BEGIN|END) PRIVATE KEY-----/g, '').replace(/\\n/g, '').replace(/\s+/g, '')
+  const body = pem
+    .replace(/-----(BEGIN|END) PRIVATE KEY-----/g, '')
+    .replace(/\\n/g, '')
+    .replace(/\s+/g, '')
   const der = Uint8Array.from(atob(body), (c) => c.charCodeAt(0))
   return crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign'])
 }
@@ -133,4 +138,69 @@ export async function batchGetValues(rawKey: string | undefined, spreadsheetId: 
   if (!res.ok) throw new GoogleApiError(`Google Sheets returned an error (HTTP ${res.status}).`, res.status)
   const json = (await res.json()) as { valueRanges?: ValueRange[] }
   return json.valueRanges ?? []
+}
+
+export interface SheetTabs {
+  title: string
+  tabs: { title: string; sheetId: number }[]
+}
+
+function sheetError(res: Response, email: string, writing: boolean): GoogleApiError {
+  if (res.status === 403)
+    return new GoogleApiError(writing ? `No permission to edit. Share the spreadsheet with ${email} as Editor.` : `No access. Share the spreadsheet with ${email} as Viewer.`, 403)
+  if (res.status === 404) return new GoogleApiError('Spreadsheet not found. Check the link or ID.', 404)
+  if (res.status === 429) return new GoogleApiError('Google is rate-limiting requests. Try again in a minute.', 429)
+  return new GoogleApiError(`Google Sheets returned an error (HTTP ${res.status}).`, res.status)
+}
+
+/** Title and tabs with their numeric IDs (needed to set cell formats). */
+export async function getSheetTabs(rawKey: string | undefined, spreadsheetId: string): Promise<SheetTabs> {
+  const { token, email } = await getAccessToken(rawKey)
+  const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}?fields=properties.title,sheets.properties(title,sheetId)`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw sheetError(res, email, false)
+  const json = (await res.json()) as { properties?: { title?: string }; sheets?: { properties?: { title?: string; sheetId?: number } }[] }
+  return { title: json.properties?.title ?? '(untitled)', tabs: (json.sheets ?? []).map((s) => ({ title: s.properties?.title ?? '', sheetId: s.properties?.sheetId ?? 0 })) }
+}
+
+/** Writes values exactly as given (numbers stay numbers, text stays text). Only the listed cells change. */
+export async function batchUpdateValues(rawKey: string | undefined, spreadsheetId: string, data: { range: string; values: SheetCell[][] }[]): Promise<void> {
+  if (!data.length) return
+  const { token, email } = await getAccessToken(rawKey)
+  const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values:batchUpdate`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ valueInputOption: 'RAW', data }),
+  })
+  if (!res.ok) throw sheetError(res, email, true)
+}
+
+export interface FormatRange {
+  sheetId: number
+  /** 0-based, end exclusive */
+  startRow: number
+  endRow: number
+  startCol: number
+  endCol: number
+  format: { type: 'TEXT' } | { type: 'PERCENT' | 'NUMBER'; pattern: string }
+}
+
+/** Sets number formats (e.g. plain text for "6m 8s", 0.00% for CSAT) — the same as Apps Script setNumberFormat. */
+export async function setNumberFormats(rawKey: string | undefined, spreadsheetId: string, ranges: FormatRange[]): Promise<void> {
+  if (!ranges.length) return
+  const { token, email } = await getAccessToken(rawKey)
+  const requests = ranges.map((r) => ({
+    repeatCell: {
+      range: { sheetId: r.sheetId, startRowIndex: r.startRow, endRowIndex: r.endRow, startColumnIndex: r.startCol, endColumnIndex: r.endCol },
+      cell: { userEnteredFormat: { numberFormat: r.format.type === 'TEXT' ? { type: 'TEXT' } : { type: r.format.type, pattern: r.format.pattern } } },
+      fields: 'userEnteredFormat.numberFormat',
+    },
+  }))
+  const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}:batchUpdate`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ requests }),
+  })
+  if (!res.ok) throw sheetError(res, email, true)
 }

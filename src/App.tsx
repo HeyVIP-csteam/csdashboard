@@ -18,6 +18,7 @@ import { ReportsPage } from './modules/Reports'
 import { DataSourcesPage } from './modules/DataSources'
 import { UsersPage } from './modules/Users'
 import { SettingsPage } from './modules/Settings'
+import { IcxAutomationPage } from './modules/IcxAutomation'
 
 // Hash routing is only used for static previews; production uses clean URLs via the SPA fallback.
 const Router = import.meta.env.VITE_HASH_ROUTER === '1' ? HashRouter : BrowserRouter
@@ -63,6 +64,14 @@ function Gate() {
                   element={
                     <RequirePermission permission="manageSources">
                       <DataSourcesPage />
+                    </RequirePermission>
+                  }
+                />
+                <Route
+                  path="/icx"
+                  element={
+                    <RequirePermission permission="manageIcx">
+                      <IcxAutomationPage />
                     </RequirePermission>
                   }
                 />
