@@ -70,4 +70,4 @@
 
 ## Open items from the team
 - [x] Outsource agent data (Skill and Mistake report sheets added)
-- [ ] GitHub write access for Claude on `HeyVIP-csteam/csdashboard`
+- [x] GitHub write access for Claude on `HeyVIP-csteam/csdashboard`
