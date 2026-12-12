@@ -116,6 +116,7 @@ export function LoginPage() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [forgot, setForgot] = useState(false)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -136,9 +137,23 @@ export function LoginPage() {
       <form onSubmit={submit} className="space-y-4">
         <TextField label="Email" type="email" value={email} onChange={setEmail} autoComplete="email" autoFocus />
         <TextField label="Password" type="password" value={password} onChange={setPassword} autoComplete="current-password" />
+        <div className="-mt-1 text-right">
+          <button type="button" onClick={() => setForgot(!forgot)} aria-expanded={forgot} className="text-[12px] font-medium text-accent hover:underline">
+            Forgot password?
+          </button>
+        </div>
+        {forgot && (
+          <div role="note" className="rounded-lg border border-line bg-canvas px-3.5 py-3 text-[12px] leading-relaxed text-ink-2">
+            <p className="font-semibold text-ink">Reset your password</p>
+            <ol className="mt-1.5 list-decimal space-y-1 pl-4">
+              <li>Ask an Owner of this dashboard to open User Management.</li>
+              <li>They click the key button next to your name and send you the reset link.</li>
+              <li>Open the link and choose a new password. It works once and expires in 7 days.</li>
+            </ol>
+          </div>
+        )}
         <FormError message={error} />
         <SubmitButton busy={busy}>Sign in</SubmitButton>
-        <p className="text-center text-[11px] text-ink-3">Forgot your password? Ask an Owner for a new setup link.</p>
       </form>
     </AuthLayout>
   )

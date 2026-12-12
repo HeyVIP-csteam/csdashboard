@@ -311,7 +311,7 @@ export function UsersPage() {
                           </div>
                         ) : (
                           <div className="flex items-center justify-end gap-1">
-                            {u.status !== 'disabled' && (!u.primary || isMe) && (
+                            {u.status !== 'disabled' && (
                               <Button
                                 variant="ghost"
                                 title={u.status === 'invited' ? 'New setup link' : 'Password reset link'}

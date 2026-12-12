@@ -6,7 +6,8 @@
  *
  * The primary Owner (the account created at setup) is protected: no one, not
  * even another Owner or themselves, can change their role, disable or remove
- * them, and only they can create a password reset link for their own account.
+ * them. Any Owner may create a password reset link for them (that is how the
+ * primary Owner gets back in after forgetting the password).
  * Nobody can change their own role.
  */
 import { Hono } from 'hono'
@@ -89,7 +90,6 @@ users.patch('/:id', async (c) => {
 users.post('/:id/link', async (c) => {
   const target = await c.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(c.req.param('id')).first<UserRow>()
   if (!target) return c.json({ error: 'not_found' }, 404)
-  if (target.primary_owner === 1 && target.id !== c.get('userId')) return c.json({ error: 'primary_owner', message: 'Only the primary Owner can create a password link for their own account.' }, 403)
   if (target.status === 'disabled') return c.json({ error: 'disabled', message: 'Enable the account before sending a link.' }, 409)
   const token = await createInvite(c.env.DB, target.id)
   return c.json({ linkPath: `/invite/${token}` })

@@ -71,7 +71,7 @@ are refused by the API.
 2. Redeploy (Deployments → latest → Retry deployment) so the secret is picked up.
 3. Open the site. With no users yet it shows **Create the Owner account**: enter the setup code, your name, email and a password.
 4. The setup page closes for good once an account exists. `SETUP_CODE` can then be deleted.
-   This first account is the **primary Owner**: nobody (other Owners included) can change its role, disable it or remove it, and only its holder can create a password link for it.
+   This first account is the **primary Owner**: nobody (other Owners included) can change its role, disable it or remove it. Forgotten password: any Owner can create a password reset link for any user, the primary Owner included (User Management → key button).
 5. Add other people in **User Management → Add user**; each gets a one-time setup link (valid 7 days) to share privately. Changing a role asks for confirmation; nobody can change their own role.
 
 Sessions are random tokens stored hashed in D1 (7 days, HttpOnly cookie). Passwords use PBKDF2-SHA256. Sign-in locks for 15 minutes after 8 failed attempts.
