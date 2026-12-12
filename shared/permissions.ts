@@ -1,6 +1,6 @@
 /**
  * Roles and permissions — the single definition used by the UI (what to show)
- * and, from Phase 7, by the Worker API (what to allow). The API is the real
+ * and by the Worker API (what to allow). The API is the real
  * enforcement point; the UI only mirrors it.
  */
 import type { Role } from './types'

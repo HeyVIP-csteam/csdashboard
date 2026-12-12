@@ -1,18 +1,18 @@
 # HeyVIP Dashboard
 
 Customer service analytics for the INR team: conversation volume, automation, peaks and
-valleys, agent performance, QA mistakes and chat categories — read from the team's Google
-Sheets, with standalone HTML management reports.
+valleys, SLA performance and QA mistakes (Internal and Outsource teams), read from the team's
+Google Sheets, with interactive offline HTML management reports.
 
-> **Status:** UI complete; Google Sheets integration in progress. Pages show *No data yet* until the
-> sheets are connected. Admin actions stay locked until sign-in (Phase 7) is complete.
+> **Status:** live on Cloudflare Pages. Sign-in with Owner / Admin roles, Google Sheets sync
+> (Refresh button plus automatic refresh), all analytics pages, Management Reports, Settings.
 > Progress: [docs/CHECKLIST.md](docs/CHECKLIST.md)
 
 ## Stack
 
 - **Frontend:** React, TypeScript, Vite, Tailwind CSS, Recharts, Lucide
 - **Hosting:** Cloudflare Pages — static app plus a Pages Function running the Hono API (`/api/*`)
-- **Data (from Phase 3):** Google Sheets API via a service account → Cloudflare D1, Cron Triggers
+- **Data:** Google Sheets API via a service account → parsed per sheet → Cloudflare D1; refreshed by the Refresh button and automatically when the dashboard is opened (interval in Settings)
 
 ## Project structure
 
@@ -21,7 +21,8 @@ shared/      Domain types, date helpers and all KPI formulas (used by UI and Wor
 src/         React app
   modules/   One file per page
   components/layout · ui · charts
-  state/     Data, filters, session
+  state/     Data, filters, session, settings
+  reports/   Interactive HTML report (data model + self-contained template)
 worker/      API (Hono), served by functions/api/[[path]].ts on Cloudflare Pages
 functions/   Cloudflare Pages Functions
 docs/        Data dictionary, KPI formulas, environment, checklist
