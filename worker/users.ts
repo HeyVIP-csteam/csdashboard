@@ -86,6 +86,56 @@ users.patch('/:id', async (c) => {
   return c.json({ user: toPublicUser(row!) })
 })
 
+/**
+ * Edit name and email (typo fixes). The primary Owner's details can only be changed by the primary Owner.
+ * A new email signs the person out and clears their password: they set a new one with the reset link
+ * returned here (the UI asks for confirmation first, and the API requires confirmEmailChange: true).
+ */
+users.put('/:id/profile', async (c) => {
+  const id = c.req.param('id')
+  const target = await c.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first<UserRow>()
+  if (!target) return c.json({ error: 'not_found' }, 404)
+  if (target.primary_owner === 1 && target.id !== c.get('userId')) return c.json({ error: 'primary_owner', message: "Only the primary Owner can change their own name and email." }, 403)
+  let body: { email?: string; name?: string; confirmEmailChange?: boolean } = {}
+  try {
+    body = await c.req.json()
+  } catch {
+    /* empty */
+  }
+  const errors: Record<string, string> = {}
+  const e1 = validateEmail(body.email ?? '')
+  const e2 = validateName(body.name ?? '')
+  if (e1) errors.email = e1
+  if (e2) errors.name = e2
+  if (Object.keys(errors).length) return c.json({ error: 'invalid', errors }, 400)
+  const email = normaliseEmail(body.email!)
+  const clash = await c.env.DB.prepare('SELECT id FROM users WHERE email = ? AND id != ?').bind(email, id).first()
+  if (clash) return c.json({ error: 'invalid', errors: { email: 'A user with this email already exists' } }, 409)
+  const emailChanged = email !== target.email
+  if (emailChanged && body.confirmEmailChange !== true) return c.json({ error: 'confirm_required', message: 'Changing the email resets the password. Confirm to continue.' }, 409)
+
+  if (!emailChanged) {
+    await c.env.DB.prepare('UPDATE users SET name = ?, updated_at = ? WHERE id = ?').bind(body.name!.trim(), nowIso(), id).run()
+    const row = await c.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first<UserRow>()
+    return c.json({ user: toPublicUser(row!) })
+  }
+
+  // The only active Owner would be locked out until they open the link: keep at least one other Owner able to help.
+  if (target.role === 'owner' && target.status === 'active' && (await activeOwners(c.env.DB)) <= 1)
+    return c.json({ error: 'last_owner', message: 'Add another active Owner before changing this email, so someone can send a new reset link if needed.' }, 409)
+
+  // New email: sign out everywhere, clear the password, and issue a fresh reset link.
+  const status = target.status === 'disabled' ? 'disabled' : 'invited'
+  await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE users SET name = ?, email = ?, password_hash = NULL, status = ?, updated_at = ? WHERE id = ?').bind(body.name!.trim(), email, status, nowIso(), id),
+    c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id),
+    c.env.DB.prepare('DELETE FROM invites WHERE user_id = ?').bind(id),
+  ])
+  const token = status === 'disabled' ? null : await createInvite(c.env.DB, id)
+  const row = await c.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first<UserRow>()
+  return c.json({ user: toPublicUser(row!), linkPath: token ? `/invite/${token}` : null })
+})
+
 /** New one-time setup link (first invite again, or a password reset). */
 users.post('/:id/link', async (c) => {
   const target = await c.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(c.req.param('id')).first<UserRow>()

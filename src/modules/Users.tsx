@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import clsx from 'clsx'
-import { Check, Copy, KeyRound, Link2, Loader2, Lock, Minus, Plus, Trash2, UserX, UserCheck } from 'lucide-react'
+import { Check, Copy, KeyRound, Link2, Loader2, Lock, Minus, Pencil, Plus, Trash2, UserX, UserCheck } from 'lucide-react'
 import type { PublicUser } from '../../shared/auth'
 import { PERMISSIONS, ROLE_LABELS, ROLE_PERMISSIONS, type Permission } from '../../shared/permissions'
 import type { Role } from '../../shared/types'
@@ -46,12 +46,12 @@ function PermissionMatrix() {
 }
 
 /** Shows a one-time setup link with a copy button. */
-function LinkBox({ path, title, onClose }: { path: string; title: string; onClose: () => void }) {
+function LinkBox({ path, title, note, onClose }: { path: string; title: string; note?: string; onClose: () => void }) {
   const url = `${window.location.origin}${path}`
   const [copied, setCopied] = useState(false)
   return (
     <Modal title={title} onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Done</Button>}>
-      <p className="text-[13px] text-ink-2">Send this link to the person. It works once and expires in 7 days.</p>
+      <p className={clsx('text-[13px]', note ? 'font-medium text-warn' : 'text-ink-2')}>{note ?? 'Send this link to the person. It works once and expires in 7 days.'}</p>
       <div className="mt-3 flex items-center gap-2">
         <input readOnly value={url} className={clsx(inputClass, 'font-mono text-[12px]')} onFocus={(e) => e.target.select()} aria-label="Setup link" />
         <Button
@@ -68,6 +68,88 @@ function LinkBox({ path, title, onClose }: { path: string; title: string; onClos
           {copied ? 'Copied' : 'Copy'}
         </Button>
       </div>
+    </Modal>
+  )
+}
+
+function EditUserModal({ user, isMe, onClose, onSaved }: { user: PublicUser; isMe: boolean; onClose: () => void; onSaved: (u: PublicUser, linkPath: string | null, emailChanged: boolean) => void }) {
+  const [f, setF] = useState({ name: user.name, email: user.email })
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const newEmail = f.email.trim().toLowerCase()
+  const emailChanged = newEmail !== user.email
+  const changed = f.name.trim() !== user.name || emailChanged
+  const who = isMe ? 'You' : user.name
+
+  const save = async (confirmEmailChange: boolean) => {
+    setBusy(true)
+    setErrors({})
+    setError(null)
+    try {
+      const r = await api<{ user: PublicUser; linkPath?: string | null }>(`/api/users/${user.id}/profile`, { method: 'PUT', body: JSON.stringify({ ...f, confirmEmailChange }) })
+      onSaved(r.user, r.linkPath ?? null, emailChanged)
+    } catch (e) {
+      setConfirming(false)
+      if (e instanceof ApiError && e.fieldErrors) setErrors(e.fieldErrors)
+      else setError(e instanceof Error ? e.message : 'Could not save')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const submit = () => {
+    if (!changed) return onClose()
+    if (emailChanged && !confirming) return setConfirming(true) // email changes need a second click
+    save(emailChanged)
+  }
+
+  return (
+    <Modal
+      title={confirming ? 'Change email' : 'Edit user'}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="ghost" onClick={confirming ? () => setConfirming(false) : onClose} disabled={busy}>
+            {confirming ? 'Back' : 'Cancel'}
+          </Button>
+          <Button variant="primary" onClick={submit} disabled={busy || !changed}>
+            {busy && <Loader2 size={14} className="animate-spin" />} {confirming ? 'Confirm' : 'Save'}
+          </Button>
+        </>
+      }
+    >
+      {confirming ? (
+        <div className="space-y-3 text-[13px]">
+          <p className="text-ink">
+            Change {isMe ? 'your' : <b>{user.name}</b>}{isMe ? '' : "'s"} email from <b>{user.email}</b> to <b>{newEmail}</b>?
+          </p>
+          <ul className="list-disc space-y-1 pl-5 text-ink-2">
+            <li>{who} will be signed out and the current password stops working.</li>
+            <li>A reset link will be shown next. {isMe ? 'Open it' : 'Send it to them'} to set a new password, then sign in with the new email.</li>
+          </ul>
+        </div>
+      ) : (
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault()
+            submit()
+          }}
+        >
+          <Field label="Name">
+            <input className={clsx(inputClass, errors.name && 'border-bad')} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoComplete="off" />
+            {errors.name && <span className="mt-1 block text-[11px] text-bad">{errors.name}</span>}
+          </Field>
+          <Field label="Email">
+            <input className={clsx(inputClass, errors.email && 'border-bad')} type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} autoComplete="off" />
+            {errors.email && <span className="mt-1 block text-[11px] text-bad">{errors.email}</span>}
+            {emailChanged && !errors.email && <span className="mt-1 block text-[11px] text-warn">Changing the email resets the password. You will be asked to confirm.</span>}
+          </Field>
+          {error && <p className="rounded-lg bg-bad-soft px-3 py-2 text-xs text-bad">{error}</p>}
+          <button type="submit" hidden />
+        </form>
+      )}
     </Modal>
   )
 }
@@ -145,17 +227,18 @@ const STATUS_BADGE: Record<PublicUser['status'], { tone: 'good' | 'warn' | 'neut
 }
 
 export function UsersPage() {
-  const { mode } = useSession()
+  const { mode, refresh } = useSession()
   const [list, setList] = useState<PublicUser[] | null>(null)
   const [me, setMe] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
-  const [link, setLink] = useState<{ path: string; title: string } | null>(null)
+  const [link, setLink] = useState<{ path: string; title: string; signOut?: boolean } | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
   const [pendingRole, setPendingRole] = useState<{ user: PublicUser; role: Role } | null>(null)
+  const [editing, setEditing] = useState<PublicUser | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -311,6 +394,11 @@ export function UsersPage() {
                           </div>
                         ) : (
                           <div className="flex items-center justify-end gap-1">
+                            {(!u.primary || isMe) && (
+                              <Button variant="ghost" title="Edit name and email" aria-label={`Edit ${u.name}`} onClick={() => setEditing(u)}>
+                                <Pencil size={14} />
+                              </Button>
+                            )}
                             {u.status !== 'disabled' && (
                               <Button
                                 variant="ghost"
@@ -369,6 +457,21 @@ export function UsersPage() {
           }}
         />
       )}
+      {editing && (
+        <EditUserModal
+          user={editing}
+          isMe={editing.id === me}
+          onClose={() => setEditing(null)}
+          onSaved={(u, linkPath, emailChanged) => {
+            replace(u)
+            setEditing(null)
+            setDone(emailChanged ? `Email changed: ${u.name} now signs in with ${u.email} after setting a new password` : `Saved: ${u.name}`)
+            setTimeout(() => setDone(null), 5000)
+            if (linkPath) setLink({ path: linkPath, title: `Password reset link for ${u.name}`, signOut: u.id === me })
+            else if (u.id === me) refresh()
+          }}
+        />
+      )}
       {pendingRole && (
         <Modal
           title="Change role"
@@ -394,7 +497,18 @@ export function UsersPage() {
           </p>
         </Modal>
       )}
-      {link && <LinkBox path={link.path} title={link.title} onClose={() => setLink(null)} />}
+      {link && (
+        <LinkBox
+          path={link.path}
+          title={link.title}
+          note={link.signOut ? 'Copy this link before closing: you have been signed out. Open it to set your new password, then sign in with your new email.' : undefined}
+          onClose={() => {
+            const out = link.signOut
+            setLink(null)
+            if (out) refresh()
+          }}
+        />
+      )}
     </>
   )
 }
