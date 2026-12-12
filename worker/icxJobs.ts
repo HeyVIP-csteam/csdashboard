@@ -67,8 +67,13 @@ interface SkillUnit extends IcxUnitView {
   pendingDays: number[]
   tries: Record<number, number>
   notes: Record<number, string>
+  /** Agents of the team group being loaded */
   agents: LeaderboardAgent[]
   span?: { start: number; end: number }
+  /** Team groups to load: one per sheet team ('internal', 'outsource'; 'all' for a sheet covering every team) */
+  groups?: string[]
+  gi?: number
+  agentsBy?: Record<string, LeaderboardAgent[]>
 }
 
 interface JobState {
@@ -493,11 +498,15 @@ async function writeSheetWeek(env: Env, cfg: IcxConfig, st: JobState, sw: SheetW
   return res
 }
 
+const GROUP_LABEL: Record<string, string> = { internal: 'Internal', outsource: 'Outsource', all: 'All teams' }
+
+/** ICX teams whose numbers go to a sheet of this team (as set in the page: team → Internal / Outsource). */
+const teamsForGroup = (cfg: IcxConfig, group: string) => (group === 'all' ? cfg.teams : cfg.teams.filter((t) => t.sheet === group))
+
 async function runSkillUnit(env: Env, cfg: IcxConfig, st: JobState, u: SkillUnit, dryRun: boolean, trigger: 'auto' | 'manual'): Promise<void> {
   const today = taipeiNow()
-  let calledIcx = false
 
-  if (u.phase === 'whole') {
+  if (!u.groups) {
     const span = weekSpan(u.y, u.m, u.w, today)
     if (!span) {
       u.state = 'skipped'
@@ -513,38 +522,59 @@ async function runSkillUnit(env: Env, cfg: IcxConfig, st: JobState, u: SkillUnit
       u.text = `No enabled Skill report for ${u.y} in Data Sources`
       return
     }
+    const groups = [...new Set(targets.map((t) => (t.team === 'internal' || t.team === 'outsource' ? t.team : 'all')))]
+    const empty = groups.filter((g) => !teamsForGroup(cfg, g).length)
+    if (empty.length) {
+      u.state = 'failed'
+      u.text = `No ICX team is set to write to ${empty.map((g) => GROUP_LABEL[g]).join(' / ')} — choose it in Settings → ICX teams`
+      return
+    }
     if (trigger === 'manual' && !u.force) {
-      const sheets = await Promise.all(targets.map((s) => readSheetWeek(env, s, u.m, u.w)))
+      const sheets = await Promise.all(targets.map((t) => readSheetWeek(env, t, u.m, u.w)))
       if (sheets.every((sw) => weekIsFilled(sw, u.y, u.m, span, r.end, today))) {
         u.state = 'skipped'
         u.text = 'already filled (finished week, skipped) — tick "Re-run filled weeks" to write it again'
         return
       }
     }
+    u.groups = groups
+    u.gi = 0
+    u.agentsBy = {}
+    u.phase = 'whole'
+  }
+
+  const span = u.span!
+  const allDays = () => Array.from({ length: span.end - span.start + 1 }, (_, i) => span.start + i)
+  const group = u.groups[u.gi ?? 0]
+  const gcfg: IcxConfig = { ...cfg, teams: teamsForGroup(cfg, group) }
+  const prefix = u.groups.length > 1 ? `${GROUP_LABEL[group]}: ` : ''
+  let calledIcx = false
+
+  if (u.phase === 'whole') {
     const rt = await loadRuntime(env)
     if (span.start === span.end || Date.now() < rt.skipWholeUntil) {
       u.phase = 'days'
-      u.pendingDays = Array.from({ length: span.end - span.start + 1 }, (_, i) => span.start + i)
-      u.notes = { 0: span.start === span.end ? '' : 'Day by day (ICX is too slow for a whole week)' }
+      u.pendingDays = allDays()
+      u.tries = {}
+      u.notes = { 0: span.start === span.end ? '' : 'day by day (ICX is too slow for a whole week)' }
     } else {
       calledIcx = true
+      const load = async (force: boolean) => slim(await fetchLeaderboard(gcfg, await getToken(env, cfg, force), ymd(u.y, u.m, span.start), ymd(u.y, u.m, span.end)))
       try {
-        const token = await getToken(env, cfg)
-        u.agents = slim(await fetchLeaderboard(cfg, token, ymd(u.y, u.m, span.start), ymd(u.y, u.m, span.end)))
+        u.agents = await load(false)
         u.phase = 'write'
-        u.notes = { 0: 'Whole week ✓' }
       } catch (e) {
         if (e instanceof IcxError && e.kind === 'auth') {
-          const token = await getToken(env, cfg, true)
-          u.agents = slim(await fetchLeaderboard(cfg, token, ymd(u.y, u.m, span.start), ymd(u.y, u.m, span.end)))
+          u.agents = await load(true)
           u.phase = 'write'
         } else if (e instanceof IcxError && e.kind === 'timeout') {
           await saveRuntime(env, { skipWholeUntil: Date.now() + SKIP_WHOLE_MS })
           u.phase = 'days'
-          u.pendingDays = Array.from({ length: span.end - span.start + 1 }, (_, i) => span.start + i)
-          u.notes = { 0: 'Whole week timed out → day by day' }
+          u.pendingDays = allDays()
+          u.tries = {}
+          u.notes = { 0: 'whole week timed out → day by day' }
           u.state = 'running'
-          u.text = `${u.notes[0]} · 0/${u.pendingDays.length} days`
+          u.text = `${prefix}${u.notes[0]} · 0/${u.pendingDays.length} days`
           return
         } else throw e
       }
@@ -554,67 +584,81 @@ async function runSkillUnit(env: Env, cfg: IcxConfig, st: JobState, u: SkillUnit
   if (u.phase === 'days' && !calledIcx) {
     const batch = u.pendingDays.slice(0, DAYS_IN_PARALLEL)
     if (batch.some((d) => (u.tries[d] ?? 0) > 0)) await sleep(5000)
-    let token = await getToken(env, cfg)
-    const run = (tk: string) => Promise.allSettled(batch.map((d) => fetchLeaderboard(cfg, tk, ymd(u.y, u.m, d), ymd(u.y, u.m, d))))
-    let res = await run(token)
-    if (res.some((r) => r.status === 'rejected' && r.reason instanceof IcxError && r.reason.kind === 'auth')) {
-      token = await getToken(env, cfg, true)
-      res = await run(token)
+    const run = async (force: boolean) => {
+      const tk = await getToken(env, cfg, force)
+      return Promise.allSettled(batch.map((d) => fetchLeaderboard(gcfg, tk, ymd(u.y, u.m, d), ymd(u.y, u.m, d))))
     }
+    let res = await run(false)
+    if (res.some((r) => r.status === 'rejected' && r.reason instanceof IcxError && r.reason.kind === 'auth')) res = await run(true)
     for (let i = 0; i < batch.length; i++) {
       const d = batch[i]
       const r = res[i]
       if (r.status === 'fulfilled') {
         u.agents.push(...slim(r.value))
         u.pendingDays = u.pendingDays.filter((x) => x !== d)
-        u.notes[d] = '✓'
       } else if (r.reason instanceof IcxError && r.reason.kind === 'timeout') {
         u.tries[d] = (u.tries[d] ?? 0) + 1
         if (u.tries[d] >= 3) {
           u.state = 'failed'
-          u.text = `Day ${d}: ICX timed out 3× (over 30 s each) — Retry later`
+          u.text = `${prefix}Day ${d}: ICX timed out 3× (over 30 s each) — Retry later`
           return
         }
-        u.notes[d] = `⏱×${u.tries[d]}`
       } else throw r.reason
     }
-    const total = (u.span?.end ?? 0) - (u.span?.start ?? 0) + 1
+    const total = span.end - span.start + 1
     if (u.pendingDays.length) {
       u.state = 'running'
-      u.text = `${u.notes[0] ? `${u.notes[0]} · ` : ''}${total - u.pendingDays.length}/${total} days loaded`
+      u.text = `${prefix}${u.notes[0] ? `${u.notes[0]} · ` : ''}${total - u.pendingDays.length}/${total} days loaded`
       return
     }
     u.phase = 'write'
   }
 
   if (u.phase === 'write') {
+    // This team group is loaded; load the next group before writing anything.
+    u.agentsBy![group] = u.agents
+    u.agents = []
+    if ((u.gi ?? 0) + 1 < u.groups.length) {
+      u.gi = (u.gi ?? 0) + 1
+      u.phase = 'whole'
+      u.state = 'running'
+      u.text = `${GROUP_LABEL[group]} loaded · loading ${GROUP_LABEL[u.groups[u.gi]]}…`
+      return
+    }
+
     const targets = await targetsFor(env, 'skill', u.y, st.skillTarget)
-    const map = buildApiMap(u.agents)
     const parts: string[] = []
-    const used = new Set<string>()
     let warn = false
-    for (const src of targets) {
-      const sw = await readSheetWeek(env, src, u.m, u.w)
-      const r = await writeSheetWeek(env, cfg, st, sw, u, dryRun, map)
-      r.used.forEach((k) => used.add(k))
-      const p = [`matched ${r.matched}/${r.rowCount}`]
-      if (r.zeroRows.length) p.push(`0-filled: ${shortList(r.zeroRows)}`)
-      if (r.ambiguous.length) {
-        p.push(`⚠️ same name in ICX: ${shortList(r.ambiguous)}`)
+    for (const g of u.groups) {
+      const map = buildApiMap(u.agentsBy![g] ?? [])
+      const used = new Set<string>()
+      for (const src of targets.filter((t) => (t.team === 'internal' || t.team === 'outsource' ? t.team : 'all') === g)) {
+        const sw = await readSheetWeek(env, src, u.m, u.w)
+        const r = await writeSheetWeek(env, cfg, st, sw, u, dryRun, map)
+        r.used.forEach((k) => used.add(k))
+        const p = [`matched ${r.matched}/${r.rowCount}`]
+        if (r.zeroRows.length) p.push(`0-filled: ${shortList(r.zeroRows)}`)
+        if (r.ambiguous.length) {
+          p.push(`⚠️ same name in ICX: ${shortList(r.ambiguous)}`)
+          warn = true
+        }
+        parts.push(`${teamLabel(src)}: ${p.join(' · ')}`)
+      }
+      const unused = [...map.byName.entries()].filter(([k, s]) => !used.has(k) && s.total > 0).map(([, s]) => s.name)
+      if (unused.length) {
+        parts.push(
+          `⚠️ in ICX ${teamsForGroup(cfg, g)
+            .map((t) => t.name)
+            .join(' + ')} but not in the ${GROUP_LABEL[g]} sheet: ${shortList(unused)}`,
+        )
         warn = true
       }
-      parts.push(`${teamLabel(src)}: ${p.join(' · ')}`)
+      if (!map.csatKey && (u.agentsBy![g] ?? []).length) {
+        parts.push(`⚠️ CSAT not found (${GROUP_LABEL[g]})`)
+        warn = true
+      }
     }
-    const unused = [...map.byName.entries()].filter(([k, s]) => !used.has(k) && s.total > 0).map(([, s]) => s.name)
-    if (unused.length) {
-      parts.push(`⚠️ in ICX but not in any sheet: ${shortList(unused)}`)
-      warn = true
-    }
-    if (!map.csatKey && u.agents.length) {
-      parts.push('⚠️ CSAT not found')
-      warn = true
-    }
-    u.agents = [] // no longer needed; keeps the stored run small
+    u.agentsBy = {} // no longer needed; keeps the stored run small
     u.state = warn ? 'warn' : 'ok'
     u.text = parts.join(' | ') || 'no sheet rows'
   }

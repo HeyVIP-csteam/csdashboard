@@ -199,7 +199,7 @@ export function IcxAutomationPage() {
           />
           <JobCard
             title="Skill report · Internal and Outsource"
-            subtitle="Weekly Total Chat, FRT, MRT, AHT and CSAT per agent → each sheet fills its own agent list (matched by name)"
+            subtitle="Weekly Total Chat, FRT, MRT, AHT and CSAT per agent → each ICX team to its own sheet, agents matched by name"
             sheets={st.targets.filter((t) => t.kind === 'skill_report')}
             last={lastOf('skill')}
             disabled={busy || !canRun('skill')}
@@ -817,12 +817,15 @@ function ConfigCard({ st, onChange }: { st: IcxStatus; onChange: (s: IcxStatus) 
       <div className="mt-5 grid gap-6 lg:grid-cols-2">
         <div>
           <h4 className="mb-1 text-xs font-semibold text-ink">ICX teams — Skill report</h4>
-          <p className="mb-2 text-[11px] text-ink-3">All teams are read together; each sheet then fills only the agents in its own list.</p>
+          <p className="mb-2 text-[11px] text-ink-3">
+            Each team is read on its own and written only to the sheet chosen here (like the separate Weekly scripts). Inside a sheet, agents are matched by name.
+          </p>
           <table className="w-full">
             <thead>
               <tr className="border-b border-line">
                 <th className={th}>Team name</th>
                 <th className={th}>ICX team ID</th>
+                <th className={th}>Writes to</th>
                 <th className={th} />
               </tr>
             </thead>
@@ -848,6 +851,22 @@ function ConfigCard({ st, onChange }: { st: IcxStatus; onChange: (s: IcxStatus) 
                       'font-mono text-xs',
                     )}
                   </td>
+                  <td className="w-32 p-1">
+                    <select
+                      className={clsx(inputClass, 'h-8')}
+                      aria-label={`Sheet for ${t.name}`}
+                      value={t.sheet}
+                      onChange={(e) =>
+                        set(
+                          'teams',
+                          draft.teams.map((x, j) => (j === i ? { ...x, sheet: e.target.value as 'internal' | 'outsource' } : x)),
+                        )
+                      }
+                    >
+                      <option value="internal">Internal</option>
+                      <option value="outsource">Outsource</option>
+                    </select>
+                  </td>
                   <td className="w-10 p-1 text-center">
                     <button
                       className="text-ink-3 hover:text-bad"
@@ -867,7 +886,11 @@ function ConfigCard({ st, onChange }: { st: IcxStatus; onChange: (s: IcxStatus) 
             </tbody>
           </table>
           {errors.teams && <p className="mt-1 text-[11px] text-bad">{errors.teams}</p>}
-          <Button variant="ghost" className="mt-1" onClick={() => set('teams', [...draft.teams, { name: '', id: '' }])}>
+          <Button
+            variant="ghost"
+            className="mt-1"
+            onClick={() => set('teams', [...draft.teams, { name: '', id: '', sheet: draft.teams.some((t) => t.sheet === 'internal') ? 'outsource' : 'internal' }])}
+          >
             <Plus size={14} /> Add team
           </Button>
         </div>

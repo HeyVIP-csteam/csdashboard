@@ -27,6 +27,8 @@ export interface IcxBrand {
 export interface IcxTeam {
   name: string
   id: string
+  /** Which Skill report this team's agents are written to */
+  sheet: 'internal' | 'outsource'
 }
 
 export interface IcxAlias {
@@ -109,7 +111,7 @@ export function validateIcxConfig(input: unknown, allowLocal = false): { ok: tru
 
   const teams: IcxTeam[] = []
   for (const t of Array.isArray(i.teams) ? i.teams : []) {
-    const team = { name: str(t?.name), id: str(t?.id) }
+    const team: IcxTeam = { name: str(t?.name), id: str(t?.id), sheet: t?.sheet === 'outsource' ? 'outsource' : 'internal' }
     if (!team.name && !team.id) continue
     if (!team.name || team.name.length > 40) errors.teams = 'Every team needs a name'
     else if (!ID_RE.test(team.id)) errors.teams = `Check the team ID of ${team.name}`
@@ -493,29 +495,30 @@ export function importFromAppsScript(text: string, base: IcxConfig): { config: I
       found.push(`${brands.length} brand(s)`)
     }
   }
-  const teamsBlock = text.match(/TEAM_IDS_\s*=\s*\[([\s\S]*?)\];/)
-  if (teamsBlock) {
-    const added: IcxTeam[] = []
-    for (const line of teamsBlock[1].split('\n')) {
+  // Several scripts can be pasted together (e.g. both Weekly scripts): every TEAM_IDS_ and NAME_ALIASES_ block is read.
+  const added: IcxTeam[] = []
+  for (const block of text.matchAll(/TEAM_IDS_\s*=\s*\[([\s\S]*?)\];/g)) {
+    for (const line of block[1].split('\n')) {
       const m = line.match(/['"]([0-9a-fA-F-]{8,64})['"]\s*,?\s*(?:\/\/\s*(.*))?/)
-      if (m && !cfg.teams.some((t) => t.id === m[1])) added.push({ id: m[1], name: (m[2] ?? '').trim() || `Team ${cfg.teams.length + added.length + 1}` })
-    }
-    if (added.length) {
-      cfg.teams = [...cfg.teams, ...added]
-      found.push(`${added.length} team(s)`)
+      if (!m || cfg.teams.some((t) => t.id === m[1]) || added.some((t) => t.id === m[1])) continue
+      const hasInternal = [...cfg.teams, ...added].some((t) => t.sheet === 'internal')
+      added.push({ id: m[1], name: (m[2] ?? '').trim() || `Team ${cfg.teams.length + added.length + 1}`, sheet: hasInternal ? 'outsource' : 'internal' })
     }
   }
-  const aliasBlock = text.match(/NAME_ALIASES_\s*=\s*\{([\s\S]*?)\};/)
-  if (aliasBlock) {
-    let n = 0
-    for (const m of aliasBlock[1].matchAll(/['"]([^'"]+)['"]\s*:\s*['"]([^'"]+)['"]/g)) {
+  if (added.length) {
+    cfg.teams = [...cfg.teams, ...added]
+    found.push(`${added.length} team(s)`)
+  }
+  let aliasCount = 0
+  for (const block of text.matchAll(/NAME_ALIASES_\s*=\s*\{([\s\S]*?)\};/g)) {
+    for (const m of block[1].matchAll(/['"]([^'"]+)['"]\s*:\s*['"]([^'"]+)['"]/g)) {
       if (!cfg.aliases.some((a) => a.sheetName === m[1])) {
         cfg.aliases.push({ sheetName: m[1], icxName: m[2] })
-        n++
+        aliasCount++
       }
     }
-    if (n) found.push(`${n} name alias(es)`)
   }
+  if (aliasCount) found.push(`${aliasCount} name alias(es)`)
   const csat = text.match(/CSAT_DISPLAY_\s*=\s*['"](as_sheet|out_of_5|score)['"]/)
   if (csat) cfg.csatDisplay = csat[1] as CsatDisplay
   return { config: cfg, found }
