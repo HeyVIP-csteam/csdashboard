@@ -2,6 +2,17 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import clsx from 'clsx'
 import {
   CalendarClock,
+  ChevronDown,
+  ChevronRight,
+  CircleMinus,
+  CircleX,
+  Clock,
+  Download,
+  Hand,
+  MessagesSquare,
+  Sheet,
+  SlidersHorizontal,
+  Users,
   CalendarDays,
   CalendarRange,
   CircleAlert,
@@ -11,7 +22,6 @@ import {
   EyeOff,
   FileInput,
   History as HistoryIcon,
-  KeyRound,
   Loader2,
   Play,
   Plug,
@@ -26,6 +36,9 @@ import {
 import {
   CSAT_DISPLAY_LABELS,
   JOB_LABELS,
+  MONTH_ABBR,
+  nextAutoRun,
+  taipeiNow,
   IMPORT_SCRIPT_LABELS,
   importFromAppsScript,
   type ImportScriptKind,
@@ -40,6 +53,7 @@ import {
   type IcxStatus,
   type IcxUnitView,
 } from '../../shared/icx'
+import { Link } from 'react-router-dom'
 import { api, ApiError, post } from '../lib/api'
 import { fmtTimestamp } from '../lib/format'
 import { DataTable } from '../components/ui/DataTable'
@@ -48,7 +62,7 @@ import { Badge, Button, Card, EmptyState, Field, PageHeader, Segmented, inputCla
 
 const STATUS_BADGE: Record<IcxJobStatus, { label: string; tone: 'neutral' | 'accent' | 'good' | 'warn' | 'bad' }> = {
   running: { label: 'Running', tone: 'accent' },
-  done: { label: 'Done', tone: 'good' },
+  done: { label: 'Success', tone: 'good' },
   partial: { label: 'Needs retry', tone: 'warn' },
   failed: { label: 'Failed', tone: 'bad' },
   cancelled: { label: 'Stopped', tone: 'neutral' },
@@ -72,13 +86,87 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something wen
 
 // ─────────────────────────── page ───────────────────────────
 
+const RUN_STATUS: Record<IcxJobStatus, { label: string; tone: 'neutral' | 'accent' | 'good' | 'warn' | 'bad'; icon: React.ReactNode }> = {
+  running: { label: 'Running', tone: 'accent', icon: <Loader2 size={12} className="animate-spin" /> },
+  done: { label: 'Success', tone: 'good', icon: <CircleCheck size={12} /> },
+  partial: { label: 'Needs retry', tone: 'warn', icon: <TriangleAlert size={12} /> },
+  failed: { label: 'Failed', tone: 'bad', icon: <CircleX size={12} /> },
+  cancelled: { label: 'Stopped', tone: 'neutral', icon: <CircleMinus size={12} /> },
+}
+const STATUS_ICON: Record<IcxJobStatus, React.ReactNode> = {
+  running: <Loader2 size={16} className="animate-spin text-accent" />,
+  done: <CircleCheck size={16} className="text-good" />,
+  partial: <TriangleAlert size={16} className="text-warn" />,
+  failed: <CircleX size={16} className="text-bad" />,
+  cancelled: <CircleMinus size={16} className="text-ink-3" />,
+}
+const BAR_COLOR: Record<IcxJobStatus, string> = { running: 'bg-accent', done: 'bg-good/75', partial: 'bg-warn', failed: 'bg-bad', cancelled: 'bg-line-strong' }
+
+const KIND_META: Record<IcxJobKind, { icon: React.ReactNode; desc: string }> = {
+  daily: { icon: <MessagesSquare size={18} />, desc: 'Agent-handled and bot-only chats per brand, per day' },
+  skill: { icon: <Users size={18} />, desc: 'Weekly Total Chat, FRT, MRT, AHT and CSAT per agent' },
+}
+
+const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const fmtDay = (t: { y: number; m: number; d: number }) => `${WD[new Date(Date.UTC(t.y, t.m - 1, t.d)).getUTCDay()]} ${t.d} ${MONTH_ABBR[t.m - 1]}`
+const fmtStarted = (iso: string) => {
+  const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Taipei', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(iso))
+  const g = (t: string) => p.find((x) => x.type === t)?.value ?? ''
+  return `${g('day')} ${g('month')}, ${g('hour')}:${g('minute')}`
+}
+const fmtDuration = (j: IcxJobView) => {
+  if (!j.finishedAt) return '—'
+  const s = Math.max(1, Math.round((Date.parse(j.finishedAt) - Date.parse(j.createdAt)) / 1000))
+  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} m ${String(s % 60).padStart(2, '0')} s`
+}
+const triggerOf = (j: IcxJobView) => (j.trigger === 'auto' ? 'Automatic' : j.dryRun ? 'Test' : 'Manual')
+
+function TriggerBadge({ job }: { job: IcxJobView }) {
+  const t = triggerOf(job)
+  return (
+    <Badge tone={t === 'Test' ? 'accent' : 'neutral'} icon={t === 'Automatic' ? <Clock size={12} /> : t === 'Test' ? <Eye size={12} /> : <Hand size={12} />}>
+      {t}
+    </Badge>
+  )
+}
+
+function Switch({ on, onChange, busy, label }: { on: boolean; onChange: (v: boolean) => void; busy?: boolean; label: string }) {
+  return (
+    <button
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      disabled={busy}
+      onClick={() => onChange(!on)}
+      className={clsx('relative h-5 w-[34px] shrink-0 rounded-full transition-colors disabled:opacity-60', on ? 'bg-good' : 'bg-line-strong')}
+    >
+      <span className={clsx('absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-all', on ? 'left-4' : 'left-0.5')} />
+    </button>
+  )
+}
+
+/** Sheets the next run of a report writes to, from Data Sources (by year and, for the Skill report, by the team's sheet). */
+function writesTo(st: IcxStatus, kind: IcxJobKind, year: number): { names: string[]; missing: string[] } {
+  if (kind === 'daily') {
+    const names = st.targets.filter((t) => t.kind === 'chat_report' && t.year === year).map((t) => t.name)
+    return { names, missing: names.length ? [] : [`${year} Daily chat report`] }
+  }
+  const sheets = st.targets.filter((t) => t.kind === 'skill_report' && t.year === year)
+  const groups = [...new Set(st.config.teams.map((t) => t.sheet))]
+  const missing = sheets.some((s) => s.team === 'all') ? [] : groups.filter((g) => !sheets.some((s) => s.team === g)).map((g) => `${year} ${g === 'internal' ? 'Internal' : 'Outsource'} Skill report`)
+  return { names: sheets.map((s) => s.name), missing }
+}
+
 export function IcxAutomationPage() {
   const [st, setSt] = useState<IcxStatus | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [job, setJob] = useState<IcxJobView | null>(null)
+  const [sel, setSel] = useState<IcxJobKind>('daily')
   const [dialog, setDialog] = useState<{ kind: IcxJobKind; mode: 'date' | 'month'; dryRun: boolean } | null>(null)
   const [details, setDetails] = useState<IcxJobView | null>(null)
+  const [pop, setPop] = useState<'settings' | 'login' | 'schedule' | 'all' | null>(null)
   const [runError, setRunError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -135,13 +223,13 @@ export function IcxAutomationPage() {
       throw e
     }
   }
-
   const stop = async () => {
     if (!job) return
     await post(`/api/icx/jobs/${job.id}/cancel`)
     setJob({ ...job, status: 'cancelled' })
     void load()
   }
+  const openDetails = async (id: string) => setDetails((await api<{ job: IcxJobView }>(`/api/icx/jobs/${id}`)).job)
 
   if (loadError && !st)
     return (
@@ -156,112 +244,393 @@ export function IcxAutomationPage() {
       </div>
     )
 
+  const cfg = st.config
+  const isOn = (k: IcxJobKind) => cfg.autoEnabled && (k === 'daily' ? cfg.autoDaily : cfg.autoSkill)
   const busy = !!job && job.status === 'running'
-  const canRun = (kind: IcxJobKind) => !!st.login && !missingForJob(st.config, kind).length
-  const lastOf = (kind: IcxJobKind) => st.history.find((h) => h.kind === kind && h.status !== 'running')
+  const canRun = !!st.login && !missingForJob(cfg, sel).length
+  const runsOf = (k: IcxJobKind) => st.history.filter((h) => h.kind === k)
+  const lastOf = (k: IcxJobKind) => runsOf(k).find((h) => h.status !== 'running')
+  const now = taipeiNow()
+  const next = nextAutoRun(cfg, sel, now, st.lastAutoDate)
+  const nextYear = next?.year ?? now.y
+  const targets = writesTo(st, sel, nextYear)
+
+  const toggle = async (k: IcxJobKind, on: boolean) => {
+    setSaving(true)
+    try {
+      const body = { ...cfg, ...(k === 'daily' ? { autoDaily: on } : { autoSkill: on }), ...(on ? { autoEnabled: true } : {}) }
+      setSt(await api<IcxStatus>('/api/icx/config', { method: 'PUT', body: JSON.stringify(body) }))
+    } catch (e) {
+      setRunError(errText(e))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const cronOk = !!st.lastCronAt && Date.now() - Date.parse(st.lastCronAt) < 2.5 * 3600_000
+  const yearSheets = { daily: writesTo(st, 'daily', now.y), skill: writesTo(st, 'skill', now.y) }
+  const sheetCount = st.targets.filter((t) => t.year === now.y).length
+  const sheetsOk = !yearSheets.daily.missing.length && !yearSheets.skill.missing.length
+
+  const meta: [string, React.ReactNode, React.ReactNode][] = [
+    [
+      'Schedule',
+      <CalendarClock size={13} />,
+      isOn(sel) ? (sel === 'daily' ? `Every day at ${hourLabel(cfg.autoHour)} · the day before` : `Weekly at ${hourLabel(cfg.autoHour)} · 8th, 15th, 22nd, 1st`) : 'Off',
+    ],
+    [
+      'Reads from ICX',
+      <Download size={13} />,
+      sel === 'daily'
+        ? cfg.brands.length
+          ? `${cfg.brands.length} brands · ${cfg.brands.map((b) => b.name).join(', ')}`
+          : 'No brands yet'
+        : cfg.teams.length
+          ? cfg.teams.map((t) => `${t.name} → ${t.sheet === 'internal' ? 'Internal' : 'Outsource'}`).join(' · ')
+          : 'No teams yet',
+    ],
+    [
+      `Writes to${next ? ` (${nextYear})` : ''}`,
+      <Sheet size={13} />,
+      <>
+        {targets.names.map((n) => (
+          <span key={n} className="block">
+            {n}
+          </span>
+        ))}
+        {targets.missing.map((n) => (
+          <span key={n} className="block text-bad">
+            {n} not connected
+          </span>
+        ))}
+      </>,
+    ],
+    [
+      'Next run',
+      <Clock size={13} />,
+      next ? (
+        <>
+          {next.soon ? 'Today, at the next check' : `${fmtDay(next.day)}, ${hourLabel(cfg.autoHour)}`}
+          <span className="block font-normal text-ink-3">
+            {next.date ? `writes ${next.date.d} ${MONTH_ABBR[next.date.m - 1]}` : next.week ? `writes ${MONTH_ABBR[next.week.m - 1]} Week ${next.week.w}` : ''}
+          </span>
+        </>
+      ) : (
+        '—'
+      ),
+    ],
+  ]
+
+  const runs = runsOf(sel)
+  const bars = runs
+    .filter((r) => !r.dryRun && r.status !== 'running')
+    .slice(0, 14)
+    .reverse()
 
   return (
     <>
       <PageHeader
         actions={
-          <>
-            <span className="text-xs text-ink-3">{st.config.autoEnabled ? `Automatic run every day at ${hourLabel(st.config.autoHour)} (GMT+8)` : 'Automatic run is off'}</span>
-            <RunHistoryButton history={st.history} onRefresh={() => void load()} onOpen={async (id) => setDetails((await api<{ job: IcxJobView }>(`/api/icx/jobs/${id}`)).job)} />
-          </>
+          <Button onClick={() => setPop('settings')}>
+            <SlidersHorizontal size={14} /> Settings
+          </Button>
         }
       />
-      <div className="space-y-4">
-        <SetupChecklist st={st} />
-
-        {job && (
-          <RunPanel
-            job={job}
-            onStop={stop}
-            onClose={() => setJob(null)}
-            onRetry={() => start({ kind: job.kind, retryOf: job.id }).catch(() => undefined)}
-            onDetails={async () => setDetails((await api<{ job: IcxJobView }>(`/api/icx/jobs/${job.id}`)).job)}
-          />
-        )}
-        {runError && (
-          <div className="flex items-start gap-2 rounded-lg border border-bad/30 bg-bad-soft px-3 py-2 text-[13px] text-bad">
-            <CircleAlert size={15} className="mt-0.5 shrink-0" /> {runError}
-          </div>
-        )}
-
-        <div className="grid gap-4 lg:grid-cols-2">
-          <LoginCard st={st} onChange={setSt} />
-          <ScheduleCard st={st} onChange={setSt} />
+      <div className="grid items-start gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
+        <div className="grid min-w-0 grid-cols-1 gap-4">
+          <Card title="Automations">
+            <div className="-mx-1 space-y-1">
+              {(['daily', 'skill'] as IcxJobKind[]).map((k) => {
+                const last = lastOf(k)
+                const running = busy && job!.kind === k
+                return (
+                  <button
+                    key={k}
+                    onClick={() => setSel(k)}
+                    className={clsx('flex w-full items-center gap-3 rounded-lg px-2.5 py-2.5 text-left transition-colors', sel === k ? 'bg-accent-soft' : 'hover:bg-canvas')}
+                  >
+                    <span className={sel === k ? 'text-accent' : 'text-ink-3'}>{KIND_META[k].icon}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className={clsx('block text-[13px] font-semibold', sel === k ? 'text-accent' : 'text-ink')}>{JOB_LABELS[k]}</span>
+                      <span className="block text-[11.5px] text-ink-3">{isOn(k) ? `${k === 'daily' ? 'Daily' : 'Weekly'} · ${hourLabel(cfg.autoHour)}` : 'Automatic run off'}</span>
+                    </span>
+                    {running ? STATUS_ICON.running : last ? STATUS_ICON[last.status] : <CircleDashed size={16} className="text-ink-3" />}
+                  </button>
+                )
+              })}
+            </div>
+          </Card>
+          <Card title="Connections">
+            <div className="divide-y divide-dashed divide-line">
+              <ConnRow
+                ok={!!st.login && st.hasKey}
+                warn={!st.hasKey}
+                title="ICX account"
+                text={!st.hasKey ? 'ICX_KEY secret missing in Cloudflare' : st.login ? st.login.email : 'Not added yet'}
+                action={
+                  <Button className="!px-2.5 !py-1 !text-xs" onClick={() => setPop('login')}>
+                    {st.login ? 'Manage' : 'Add'}
+                  </Button>
+                }
+              />
+              <ConnRow
+                ok={sheetsOk}
+                warn={!sheetsOk}
+                title="Google Sheets"
+                text={sheetsOk ? `${sheetCount} sheets for ${now.y}` : [...yearSheets.daily.missing, ...yearSheets.skill.missing].join(', ') + ' missing'}
+                action={
+                  <Link to="/sources" className="rounded-lg px-2.5 py-1 text-xs font-medium text-ink-2 hover:bg-canvas hover:text-ink">
+                    Data Sources
+                  </Link>
+                }
+              />
+              <ConnRow
+                ok={cronOk}
+                warn={!cronOk}
+                title="Scheduler"
+                text={cronOk ? `Cron Worker · last check ${fmtStarted(st.lastCronAt!).split(', ')[1]}` : st.hasCron ? 'Waiting for the first check' : 'Cron Worker not set up'}
+                action={
+                  <Button className="!px-2.5 !py-1 !text-xs" onClick={() => setPop('schedule')}>
+                    Schedule
+                  </Button>
+                }
+              />
+            </div>
+          </Card>
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-2">
-          <JobCard
-            title="Daily chat report · Bot vs Agent"
-            subtitle="Agent-handled and bot-only chats per brand, per day → “Day -N” row of the month tab"
-            sheets={st.targets.filter((t) => t.kind === 'chat_report')}
-            last={lastOf('daily')}
-            disabled={busy || !canRun('daily')}
-            buttons={[
-              { label: 'Run yesterday', icon: <Play size={14} />, onClick: () => start({ kind: 'daily', mode: 'yesterday' }).catch(() => undefined) },
-              { label: 'Run a date…', icon: <CalendarDays size={14} />, onClick: () => setDialog({ kind: 'daily', mode: 'date', dryRun: false }) },
-              { label: 'Run a month…', icon: <CalendarRange size={14} />, onClick: () => setDialog({ kind: 'daily', mode: 'month', dryRun: false }) },
-              { label: 'Test (no write)…', icon: <Eye size={14} />, onClick: () => setDialog({ kind: 'daily', mode: 'date', dryRun: true }) },
-            ]}
-          />
-          <JobCard
-            title="Skill report · Internal and Outsource"
-            subtitle="Weekly Total Chat, FRT, MRT, AHT and CSAT per agent → each ICX team to its own sheet, agents matched by name"
-            sheets={st.targets.filter((t) => t.kind === 'skill_report')}
-            last={lastOf('skill')}
-            disabled={busy || !canRun('skill')}
-            buttons={[
-              { label: 'Run this month', icon: <Play size={14} />, onClick: () => start({ kind: 'skill', month: thisMonth().month }).catch(() => undefined) },
-              { label: 'Run a month…', icon: <CalendarRange size={14} />, onClick: () => setDialog({ kind: 'skill', mode: 'month', dryRun: false }) },
-              { label: 'Test (no write)…', icon: <Eye size={14} />, onClick: () => setDialog({ kind: 'skill', mode: 'month', dryRun: true }) },
-            ]}
-          />
-        </div>
+        <div className="grid min-w-0 grid-cols-1 gap-4">
+          <Card>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="flex h-10 w-10 items-center justify-center rounded-[10px] bg-accent-soft text-accent">{KIND_META[sel].icon}</span>
+                <div>
+                  <h2 className="text-base font-semibold text-ink">{JOB_LABELS[sel]}</h2>
+                  <p className="text-[13px] text-ink-3">{KIND_META[sel].desc}</p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="mr-1 flex items-center gap-2 text-[13px] text-ink-2">
+                  Automatic <Switch on={isOn(sel)} busy={saving} label={`Automatic run of ${JOB_LABELS[sel]}`} onChange={(v) => void toggle(sel, v)} />
+                </span>
+                <Button disabled={busy || !canRun} onClick={() => setDialog({ kind: sel, mode: sel === 'daily' ? 'date' : 'month', dryRun: true })}>
+                  <Eye size={14} /> Test run
+                </Button>
+                <RunMenu
+                  kind={sel}
+                  disabled={busy || !canRun}
+                  onQuick={() => start(sel === 'daily' ? { kind: 'daily', mode: 'yesterday' } : { kind: 'skill', month: thisMonth().month }).catch(() => undefined)}
+                  onPick={(mode, dryRun) => setDialog({ kind: sel, mode, dryRun })}
+                />
+              </div>
+            </div>
+            <div className="mt-4 grid overflow-hidden rounded-[10px] border border-line sm:grid-cols-2 xl:grid-cols-4">
+              {meta.map(([label, icon, value], i) => (
+                <div
+                  key={label}
+                  className={clsx(
+                    'px-3.5 py-3',
+                    i > 0 && 'border-t border-line sm:border-t-0',
+                    i % 2 === 1 && 'sm:border-l',
+                    i >= 2 && 'sm:border-t xl:border-t-0',
+                    i === 2 && 'xl:border-l',
+                    i > 0 && 'xl:border-l',
+                  )}
+                >
+                  <div className="flex items-center gap-1.5 text-[11.5px] text-ink-3">
+                    {icon}
+                    {label}
+                  </div>
+                  <div className="mt-1 text-[12.5px] font-semibold text-ink">{value}</div>
+                </div>
+              ))}
+            </div>
+            {!canRun && (
+              <p className="mt-3 text-xs text-warn">
+                {!st.login ? 'Add the ICX login (Connections → ICX account) before running.' : `Fill in ${missingForJob(cfg, sel).join(', ')} in Settings before running.`}
+              </p>
+            )}
+          </Card>
 
-        <ConfigCard st={st} onChange={setSt} />
+          {job && (job.kind === sel || job.status === 'running') && (
+            <RunPanel
+              job={job}
+              onStop={stop}
+              onClose={() => setJob(null)}
+              onRetry={() => start({ kind: job.kind, retryOf: job.id }).catch(() => undefined)}
+              onDetails={() => void openDetails(job.id)}
+            />
+          )}
+          {runError && (
+            <div className="flex items-start gap-2 rounded-lg border border-bad/30 bg-bad-soft px-3 py-2 text-[13px] text-bad">
+              <CircleAlert size={15} className="mt-0.5 shrink-0" /> {runError}
+            </div>
+          )}
+
+          <Card
+            title="Runs"
+            subtitle="Click a run to see each day or week"
+            action={
+              <div className="flex items-center gap-3">
+                {bars.length > 0 && (
+                  <div className="flex h-[22px] items-end gap-[3px]" aria-label="Last runs">
+                    {bars.map((b) => (
+                      <span key={b.id} title={`${b.label} · ${RUN_STATUS[b.status].label}`} className={clsx('block h-full w-2 rounded-sm', BAR_COLOR[b.status])} />
+                    ))}
+                  </div>
+                )}
+                <Button className="!px-2.5 !py-1 !text-xs" onClick={() => setPop('all')}>
+                  <HistoryIcon size={13} /> All runs
+                </Button>
+              </div>
+            }
+          >
+            <RunsTable runs={runs.slice(0, 10)} onOpen={openDetails} empty={`No ${JOB_LABELS[sel]} runs yet`} />
+          </Card>
+        </div>
       </div>
 
       {dialog && <RunDialog {...dialog} onClose={() => setDialog(null)} onStart={start} />}
       {details && <DetailsModal job={details} onClose={() => setDetails(null)} />}
+      {pop === 'settings' && <SettingsModal st={st} onChange={setSt} onClose={() => setPop(null)} />}
+      {pop === 'login' && (
+        <Modal title="ICX account" description="The account the dashboard signs in with. The password is encrypted and can't be viewed again — only replaced." onClose={() => setPop(null)}>
+          <LoginPanel st={st} onChange={setSt} />
+        </Modal>
+      )}
+      {pop === 'schedule' && <ScheduleModal st={st} onChange={setSt} onClose={() => setPop(null)} />}
+      {pop === 'all' && (
+        <Modal title="All runs" description="The last 80 runs of both reports: automatic, manual and test runs." onClose={() => setPop(null)} width="max-w-5xl">
+          <RunsTable runs={st.history} onOpen={openDetails} showReport searchable empty="No runs yet" />
+        </Modal>
+      )}
     </>
   )
 }
 
-// ─────────────────────────── setup checklist ───────────────────────────
-
-function SetupChecklist({ st }: { st: IcxStatus }) {
-  const cronOk = !!st.lastCronAt && Date.now() - Date.parse(st.lastCronAt) < 2.5 * 3600_000
-  const items = [
-    { ok: st.hasKey, text: 'ICX_KEY secret added in Cloudflare (encrypts the ICX login)' },
-    { ok: !missingForJob(st.config, 'daily').length || !missingForJob(st.config, 'skill').length, text: 'ICX settings filled in (address, workspace, brands, teams) — Settings below' },
-    { ok: !!st.login, text: 'ICX login saved and tested' },
-    {
-      ok: st.targets.some((t) => t.kind === 'chat_report') && st.targets.some((t) => t.kind === 'skill_report'),
-      text: 'Daily chat report and Skill report sheets connected in Data Sources (shared as Editor)',
-    },
-    { ok: st.hasCron && cronOk, text: 'Cron Worker set up (CRON_SECRET) — needed only for the automatic run' },
-  ]
-  if (items.every((i) => i.ok)) return null
+function ConnRow({ ok, warn, title, text, action }: { ok: boolean; warn?: boolean; title: string; text: string; action: React.ReactNode }) {
   return (
-    <Card title="Set up" subtitle="A few one-time steps. docs/DEPLOYMENT.md has the details.">
-      <ul className="grid gap-1.5 sm:grid-cols-2">
-        {items.map((i) => (
-          <li key={i.text} className="flex items-start gap-2 text-[13px]">
-            {i.ok ? <CircleCheck size={15} className="mt-0.5 shrink-0 text-good" /> : <CircleDashed size={15} className="mt-0.5 shrink-0 text-ink-3" />}
-            <span className={i.ok ? 'text-ink-3' : 'text-ink'}>{i.text}</span>
-          </li>
-        ))}
-      </ul>
-    </Card>
+    <div className="flex items-center gap-2.5 py-2.5 first:pt-0 last:pb-0">
+      {ok ? <CircleCheck size={16} className="shrink-0 text-good" /> : warn ? <TriangleAlert size={16} className="shrink-0 text-warn" /> : <CircleDashed size={16} className="shrink-0 text-ink-3" />}
+      <div className="min-w-0 flex-1">
+        <div className="text-[13px] font-semibold text-ink">{title}</div>
+        <div className={clsx('break-words text-xs', ok ? 'text-ink-3' : 'text-warn')}>{text}</div>
+      </div>
+      {action}
+    </div>
+  )
+}
+
+function RunMenu({ kind, disabled, onQuick, onPick }: { kind: IcxJobKind; disabled: boolean; onQuick: () => void; onPick: (mode: 'date' | 'month', dryRun: boolean) => void }) {
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!open) return
+    const close = () => setOpen(false)
+    window.addEventListener('click', close)
+    return () => window.removeEventListener('click', close)
+  }, [open])
+  const y = taipeiNow()
+  const yd = new Date(Date.UTC(y.y, y.m - 1, y.d - 1))
+  const item = 'flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] text-ink hover:bg-canvas'
+  return (
+    <div className="relative">
+      <Button
+        variant="primary"
+        disabled={disabled}
+        onClick={(e) => {
+          e.stopPropagation()
+          setOpen((o) => !o)
+        }}
+      >
+        <Play size={14} /> Run <ChevronDown size={14} />
+      </Button>
+      {open && (
+        <div className="absolute right-0 top-[calc(100%+4px)] z-30 w-56 rounded-xl border border-line bg-surface p-1 shadow-pop">
+          {kind === 'daily' ? (
+            <>
+              <button className={item} onClick={onQuick}>
+                <Play size={14} className="text-ink-3" /> Yesterday ({yd.getUTCDate()} {MONTH_ABBR[yd.getUTCMonth()]})
+              </button>
+              <button className={item} onClick={() => onPick('date', false)}>
+                <CalendarDays size={14} className="text-ink-3" /> A date…
+              </button>
+              <button className={item} onClick={() => onPick('month', false)}>
+                <CalendarRange size={14} className="text-ink-3" /> A whole month…
+              </button>
+            </>
+          ) : (
+            <>
+              <button className={item} onClick={onQuick}>
+                <Play size={14} className="text-ink-3" /> This month
+              </button>
+              <button className={item} onClick={() => onPick('month', false)}>
+                <CalendarRange size={14} className="text-ink-3" /> A month…
+              </button>
+            </>
+          )}
+          <div className="my-1 border-t border-line" />
+          <button className={item} onClick={() => onPick(kind === 'daily' ? 'date' : 'month', true)}>
+            <Eye size={14} className="text-ink-3" /> Test (no write)…
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function RunsTable({ runs, onOpen, showReport, searchable, empty }: { runs: IcxJobView[]; onOpen: (id: string) => void; showReport?: boolean; searchable?: boolean; empty: string }) {
+  return (
+    <DataTable
+      rows={runs}
+      rowKey={(r) => r.id}
+      searchable={searchable}
+      searchText={(r) => `${JOB_LABELS[r.kind]} ${r.label} ${r.message ?? ''} ${RUN_STATUS[r.status].label} ${triggerOf(r)}`}
+      empty={empty}
+      columns={[
+        {
+          key: 'status',
+          header: 'Status',
+          className: 'w-[130px]',
+          render: (r) => (
+            <Badge tone={RUN_STATUS[r.status].tone} icon={RUN_STATUS[r.status].icon}>
+              {RUN_STATUS[r.status].label}
+            </Badge>
+          ),
+        },
+        {
+          key: 'run',
+          header: 'Run',
+          className: '!whitespace-normal',
+          render: (r) => (
+            <button className="text-left" onClick={() => onOpen(r.id)}>
+              <span className="block font-semibold text-ink hover:text-accent">{r.label}</span>
+              <span className="block text-xs text-ink-3">{r.message ?? (r.status === 'running' ? 'Running…' : '')}</span>
+            </button>
+          ),
+        },
+        ...(showReport ? [{ key: 'report', header: 'Report', render: (r: IcxJobView) => <span className="text-ink-2">{JOB_LABELS[r.kind]}</span> }] : []),
+        { key: 'trigger', header: 'Trigger', align: 'center' as const, render: (r) => <TriggerBadge job={r} /> },
+        { key: 'started', header: 'Started', align: 'right' as const, render: (r) => <span className="tabular text-ink-2">{fmtStarted(r.createdAt)}</span>, sortValue: (r) => r.createdAt },
+        { key: 'dur', header: 'Duration', align: 'right' as const, render: (r) => <span className="tabular text-ink-2">{fmtDuration(r)}</span> },
+        {
+          key: 'open',
+          header: '',
+          align: 'right' as const,
+          className: 'w-8',
+          render: (r) => (
+            <button className="text-ink-3 hover:text-accent" aria-label="Open run" onClick={() => onOpen(r.id)}>
+              <ChevronRight size={16} />
+            </button>
+          ),
+        },
+      ]}
+    />
   )
 }
 
 // ─────────────────────────── login ───────────────────────────
 
-function LoginCard({ st, onChange }: { st: IcxStatus; onChange: (s: IcxStatus) => void }) {
+function LoginPanel({ st, onChange }: { st: IcxStatus; onChange: (s: IcxStatus) => void }) {
   const [editing, setEditing] = useState(!st.login)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -304,14 +673,7 @@ function LoginCard({ st, onChange }: { st: IcxStatus; onChange: (s: IcxStatus) =
   }
 
   return (
-    <Card
-      title={
-        <span className="flex items-center gap-1.5">
-          <KeyRound size={14} /> ICX login
-        </span>
-      }
-      subtitle="The account the dashboard signs in with. The password is encrypted and can't be viewed again — only replaced."
-    >
+    <div>
       {!st.hasKey && (
         <p className="mb-3 rounded-lg bg-warn-soft px-3 py-2 text-xs text-warn">
           Add the ICX_KEY secret in Cloudflare first (Pages project → Settings → Variables and Secrets), then save the login here.
@@ -391,144 +753,90 @@ function LoginCard({ st, onChange }: { st: IcxStatus; onChange: (s: IcxStatus) =
           <p className="text-[13px] text-ink-2">The saved email and encrypted password are deleted from the dashboard.</p>
         </Modal>
       )}
-    </Card>
+    </div>
   )
 }
 
 // ─────────────────────────── schedule ───────────────────────────
 
-function ScheduleCard({ st, onChange }: { st: IcxStatus; onChange: (s: IcxStatus) => void }) {
-  const [enabled, setEnabled] = useState(st.config.autoEnabled)
-  const [hour, setHour] = useState(st.config.autoHour)
+function ScheduleModal({ st, onChange, onClose }: { st: IcxStatus; onChange: (s: IcxStatus) => void; onClose: () => void }) {
+  const c = st.config
+  const [draft, setDraft] = useState({ autoEnabled: c.autoEnabled, autoHour: c.autoHour, autoDaily: c.autoDaily, autoSkill: c.autoSkill })
   const [busy, setBusy] = useState(false)
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
-  useEffect(() => {
-    setEnabled(st.config.autoEnabled)
-    setHour(st.config.autoHour)
-  }, [st.config.autoEnabled, st.config.autoHour])
-  const dirty = enabled !== st.config.autoEnabled || hour !== st.config.autoHour
+  const [err, setErr] = useState<string | null>(null)
+  const dirty = JSON.stringify(draft) !== JSON.stringify({ autoEnabled: c.autoEnabled, autoHour: c.autoHour, autoDaily: c.autoDaily, autoSkill: c.autoSkill })
   const cronOk = !!st.lastCronAt && Date.now() - Date.parse(st.lastCronAt) < 2.5 * 3600_000
 
   const save = async () => {
     setBusy(true)
-    setMsg(null)
+    setErr(null)
     try {
-      onChange(await api<IcxStatus>('/api/icx/config', { method: 'PUT', body: JSON.stringify({ ...st.config, autoEnabled: enabled, autoHour: hour }) }))
-      setMsg({ ok: true, text: 'Saved' })
+      onChange(await api<IcxStatus>('/api/icx/config', { method: 'PUT', body: JSON.stringify({ ...c, ...draft }) }))
+      onClose()
     } catch (e) {
-      setMsg({ ok: false, text: errText(e) })
-    } finally {
+      setErr(errText(e))
       setBusy(false)
     }
   }
+  const Row = ({ title, note, children }: { title: string; note: string; children: React.ReactNode }) => (
+    <div className="flex items-center justify-between gap-4 border-b border-line py-3.5 last:border-0">
+      <div>
+        <div className="text-[13px] font-medium text-ink">{title}</div>
+        <div className="mt-0.5 text-xs text-ink-3">{note}</div>
+      </div>
+      {children}
+    </div>
+  )
 
   return (
-    <Card
-      title={
-        <span className="flex items-center gap-1.5">
-          <CalendarClock size={14} /> Automatic run
-        </span>
-      }
-      subtitle="Runs once a day by itself. Time is Taipei time (GMT+8)."
-    >
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <Segmented
-            value={enabled ? 'on' : 'off'}
-            onChange={(v) => setEnabled(v === 'on')}
-            options={[
-              { value: 'on', label: 'On' },
-              { value: 'off', label: 'Off' },
-            ]}
-          />
-          <label className="flex items-center gap-2 whitespace-nowrap text-[13px] text-ink-2">
-            Every day at
-            <select className={clsx(inputClass, 'w-28')} value={hour} onChange={(e) => setHour(Number(e.target.value))} disabled={!enabled}>
-              {Array.from({ length: 24 }, (_, h) => (
-                <option key={h} value={h}>
-                  {hourLabel(h)}
-                </option>
-              ))}
-            </select>
-          </label>
+    <Modal
+      title="Schedule"
+      description="When the reports run by themselves. Taipei time (GMT+8)."
+      onClose={onClose}
+      footer={
+        <>
+          {err && <span className="mr-auto self-center text-xs text-bad">{err}</span>}
+          <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" onClick={save} disabled={!dirty || busy}>
             {busy ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Save
           </Button>
-          {msg && <span className={clsx('text-xs', msg.ok ? 'text-good' : 'text-bad')}>{msg.text}</span>}
-        </div>
-        <ul className="space-y-1 text-xs text-ink-3">
-          <li>• Daily chat report: the day before — the 1st’s numbers on the 2nd, the 2nd’s on the 3rd, and so on.</li>
-          <li>• Skill report: once a week, when a week has finished — Week 1 (1-7) on the 8th, Week 2 on the 15th, Week 3 on the 22nd, Week 4 (22-end) on the 1st of the next month.</li>
-          <li>• A missed run, or one waiting for a sheet to be connected, is filled in the next time (up to 31 days and 8 weeks).</li>
-          <li>• Finished sheets are re-read so the dashboard shows the new numbers.</li>
-        </ul>
-        <div className="flex items-center gap-2 text-xs">
-          {cronOk ? <CircleCheck size={14} className="text-good" /> : <CircleDashed size={14} className="text-ink-3" />}
-          <span className={cronOk ? 'text-ink-2' : 'text-ink-3'}>
-            {cronOk
-              ? `Cron Worker connected · last check ${fmtTimestamp(st.lastCronAt)}`
-              : st.hasCron
-                ? 'Waiting for the first check from the cron Worker (it runs every hour)'
-                : 'Cron Worker not set up yet — the automatic run needs it'}
-          </span>
-        </div>
-        {st.lastAutoDate && <p className="text-xs text-ink-3">Last automatic run: {st.lastAutoDate}</p>}
+        </>
+      }
+    >
+      <Row title="Automatic run" note="Master switch for both reports">
+        <Switch on={draft.autoEnabled} label="Automatic run" onChange={(v) => setDraft((d) => ({ ...d, autoEnabled: v }))} />
+      </Row>
+      <Row title="Time" note="Every day at this hour">
+        <select className={clsx(inputClass, 'w-28')} value={draft.autoHour} onChange={(e) => setDraft((d) => ({ ...d, autoHour: Number(e.target.value) }))}>
+          {Array.from({ length: 24 }, (_, h) => (
+            <option key={h} value={h}>
+              {hourLabel(h)}
+            </option>
+          ))}
+        </select>
+      </Row>
+      <Row title="Daily chat report" note="The day before — the 1st’s numbers on the 2nd, and so on">
+        <Switch on={draft.autoDaily} label="Daily chat report" onChange={(v) => setDraft((d) => ({ ...d, autoDaily: v }))} />
+      </Row>
+      <Row title="Skill report" note="When a week ends — Week 1 on the 8th, Week 2 on the 15th, Week 3 on the 22nd, Week 4 on the 1st">
+        <Switch on={draft.autoSkill} label="Skill report" onChange={(v) => setDraft((d) => ({ ...d, autoSkill: v }))} />
+      </Row>
+      <div className="mt-3 space-y-1.5 rounded-lg bg-canvas px-3 py-2.5 text-xs text-ink-3">
+        <p>A missed run, or one waiting for a sheet to be connected, is filled in next time (up to 31 days and 8 weeks). A report that was switched off is not caught up.</p>
+        <p className="flex items-center gap-1.5">
+          {cronOk ? <CircleCheck size={13} className="text-good" /> : <CircleDashed size={13} />}
+          {cronOk
+            ? `Cron Worker connected · last check ${fmtTimestamp(st.lastCronAt)}`
+            : st.hasCron
+              ? 'Waiting for the first check from the Cron Worker'
+              : 'Cron Worker not set up yet — the automatic run needs it'}
+        </p>
       </div>
-    </Card>
+    </Modal>
   )
 }
 
 // ─────────────────────────── job cards ───────────────────────────
-
-function JobCard({
-  title,
-  subtitle,
-  sheets,
-  last,
-  buttons,
-  disabled,
-}: {
-  title: string
-  subtitle: string
-  sheets: IcxStatus['targets']
-  last?: IcxJobView
-  buttons: { label: string; icon: React.ReactNode; onClick: () => void }[]
-  disabled: boolean
-}) {
-  return (
-    <Card title={title} subtitle={subtitle} action={last && <Badge tone={STATUS_BADGE[last.status].tone}>{`Last: ${STATUS_BADGE[last.status].label}`}</Badge>}>
-      <div className="space-y-3">
-        <div className="space-y-1">
-          {sheets.length ? (
-            sheets.map((s) => (
-              <div key={s.id} className="flex items-center justify-between gap-2 text-xs">
-                <span className="truncate text-ink-2">→ {s.name}</span>
-                <span className="shrink-0 text-ink-3">
-                  {s.team === 'internal' ? 'Internal' : s.team === 'outsource' ? 'Outsource' : 'All teams'} · {s.year}
-                </span>
-              </div>
-            ))
-          ) : (
-            <p className="text-xs text-warn">No sheet of this type in Data Sources yet.</p>
-          )}
-        </div>
-        {last && (
-          <p className="text-xs text-ink-3">
-            {last.trigger === 'auto' ? 'Automatic' : last.dryRun ? 'Test' : 'Manual'} · {last.label} · {fmtTimestamp(last.finishedAt ?? last.createdAt)}
-            {last.message ? ` — ${last.message}` : ''}
-          </p>
-        )}
-        <div className="flex flex-wrap gap-2">
-          {buttons.map((b) => (
-            <Button key={b.label} onClick={b.onClick} disabled={disabled}>
-              {b.icon} {b.label}
-            </Button>
-          ))}
-        </div>
-      </div>
-    </Card>
-  )
-}
 
 function RunDialog({
   kind,
@@ -689,7 +997,7 @@ function RunPanel({ job, onStop, onClose, onRetry, onDetails }: { job: IcxJobVie
 
 // ─────────────────────────── settings ───────────────────────────
 
-function ConfigCard({ st, onChange }: { st: IcxStatus; onChange: (s: IcxStatus) => void }) {
+function SettingsModal({ st, onChange, onClose }: { st: IcxStatus; onChange: (s: IcxStatus) => void; onClose: () => void }) {
   const [draft, setDraft] = useState<IcxConfig>(st.config)
   const [errors, setErrors] = useState<IcxConfigErrors>({})
   const [busy, setBusy] = useState(false)
@@ -703,7 +1011,12 @@ function ConfigCard({ st, onChange }: { st: IcxStatus; onChange: (s: IcxStatus) 
     setMsg(null)
     setErrors({})
     try {
-      onChange(await api<IcxStatus>('/api/icx/config', { method: 'PUT', body: JSON.stringify({ ...draft, autoEnabled: st.config.autoEnabled, autoHour: st.config.autoHour }) }))
+      onChange(
+        await api<IcxStatus>('/api/icx/config', {
+          method: 'PUT',
+          body: JSON.stringify({ ...draft, autoEnabled: st.config.autoEnabled, autoHour: st.config.autoHour, autoDaily: st.config.autoDaily, autoSkill: st.config.autoSkill }),
+        }),
+      )
       setMsg({ ok: true, text: 'Saved' })
     } catch (e) {
       if (e instanceof ApiError && e.fieldErrors) setErrors(e.fieldErrors as IcxConfigErrors)
@@ -718,19 +1031,21 @@ function ConfigCard({ st, onChange }: { st: IcxStatus; onChange: (s: IcxStatus) 
   const cell = (v: string, on: (s: string) => void, cls = '', ph = '') => <input className={clsx(inputClass, 'h-8', cls)} value={v} placeholder={ph} onChange={(e) => on(e.target.value)} />
 
   return (
-    <Card
+    <Modal
       title="Settings"
-      subtitle="Replaces the “SETTINGS (edit only this part)” block of the Apps Scripts. Stored in the dashboard, not in GitHub."
-      action={
-        <div className="flex items-center gap-2">
-          {msg && <span className={clsx('text-xs', msg.ok ? 'text-good' : 'text-bad')}>{msg.text}</span>}
+      description="ICX address, brands, teams and name aliases — replaces the “SETTINGS (edit only this part)” block of the Apps Scripts. Stored in the dashboard, not in GitHub."
+      onClose={onClose}
+      width="max-w-4xl"
+      footer={
+        <>
+          {msg && <span className={clsx('mr-auto self-center text-xs', msg.ok ? 'text-good' : 'text-bad')}>{msg.text}</span>}
           <Button onClick={() => setImporting(true)}>
             <FileInput size={14} /> Import from Apps Script
           </Button>
           <Button variant="primary" onClick={save} disabled={!dirty || busy}>
             {busy ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Save
           </Button>
-        </div>
+        </>
       }
     >
       <div className="grid gap-4 md:grid-cols-2">
@@ -981,7 +1296,7 @@ function ConfigCard({ st, onChange }: { st: IcxStatus; onChange: (s: IcxStatus) 
           }}
         />
       )}
-    </Card>
+    </Modal>
   )
 }
 
@@ -1040,53 +1355,6 @@ function ImportModal({ base, onClose, onApply }: { base: IcxConfig; onClose: () 
 }
 
 // ─────────────────────────── history and details ───────────────────────────
-
-function RunHistoryButton({ history, onOpen, onRefresh }: { history: IcxJobView[]; onOpen: (id: string) => void; onRefresh: () => void }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <>
-      <Button
-        onClick={() => {
-          onRefresh()
-          setOpen(true)
-        }}
-      >
-        <HistoryIcon size={14} /> Run history
-      </Button>
-      {open && (
-        <Modal title="Run history" description="The last 30 runs, newest first: automatic, manual and test runs. Open one to see every day or week." onClose={() => setOpen(false)} width="max-w-5xl">
-          <DataTable
-            rows={history}
-            rowKey={(r) => r.id}
-            dense
-            searchable
-            searchText={(r) => `${JOB_LABELS[r.kind]} ${r.label} ${r.message ?? ''} ${STATUS_BADGE[r.status].label}`}
-            empty="No runs yet"
-            columns={[
-              { key: 'time', header: 'Time', className: 'w-[15%]', render: (r) => fmtTimestamp(r.createdAt), sortValue: (r) => r.createdAt },
-              { key: 'report', header: 'Report', className: 'w-[14%]', render: (r) => JOB_LABELS[r.kind] },
-              { key: 'type', header: 'Type', align: 'center', className: 'w-[9%]', render: (r) => (r.trigger === 'auto' ? 'Automatic' : r.dryRun ? 'Test' : 'Manual') },
-              { key: 'label', header: 'Range', className: '!whitespace-normal w-[18%]', render: (r) => r.label },
-              { key: 'status', header: 'Result', align: 'center', className: 'w-[10%]', render: (r) => <Badge tone={STATUS_BADGE[r.status].tone}>{STATUS_BADGE[r.status].label}</Badge> },
-              { key: 'msg', header: 'Details', className: '!whitespace-normal min-w-[200px]', render: (r) => <span className="text-ink-3">{r.message ?? ''}</span> },
-              {
-                key: 'open',
-                header: '',
-                align: 'center',
-                className: 'w-[6%]',
-                render: (r) => (
-                  <button className="text-xs font-medium text-accent hover:underline" onClick={() => onOpen(r.id)}>
-                    Open
-                  </button>
-                ),
-              },
-            ]}
-          />
-        </Modal>
-      )}
-    </>
-  )
-}
 
 function DetailsModal({ job, onClose }: { job: IcxJobView; onClose: () => void }) {
   const preview = job.preview

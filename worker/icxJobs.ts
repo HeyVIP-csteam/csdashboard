@@ -32,6 +32,7 @@ import {
   secToText,
   shortList,
   taipeiNow,
+  lastFinishedWeek,
   weekRanges,
   weekSpan,
   ymd,
@@ -229,14 +230,7 @@ export async function createJob(env: Env, j: NewJob): Promise<IcxJobView> {
   return (await getJob(env, id))!
 }
 
-/** The week that ended most recently before today: on the 8th → Week 1, 15th → Week 2, 22nd → Week 3, 1st → last month's Week 4. */
-export function lastFinishedWeek(today: Ymd): { y: number; m: number; w: number } {
-  if (today.d >= 22) return { y: today.y, m: today.m, w: 3 }
-  if (today.d >= 15) return { y: today.y, m: today.m, w: 2 }
-  if (today.d >= 8) return { y: today.y, m: today.m, w: 1 }
-  const p = addDays({ y: today.y, m: today.m, d: 1 }, -1)
-  return { y: p.y, m: p.m, w: 4 }
-}
+export { lastFinishedWeek }
 
 const MAX_CATCH_UP_DAYS = 31
 const MAX_CATCH_UP_WEEKS = 8
@@ -244,6 +238,10 @@ const MAX_CATCH_UP_WEEKS = 8
 function nextWeek(k: { y: number; m: number; w: number }) {
   if (k.w < 4) return { ...k, w: k.w + 1 }
   return k.m < 12 ? { y: k.y, m: k.m + 1, w: 1 } : { y: k.y + 1, m: 1, w: 1 }
+}
+function prevWeek(k: { y: number; m: number; w: number }) {
+  if (k.w > 1) return { ...k, w: k.w - 1 }
+  return k.m > 1 ? { y: k.y, m: k.m - 1, w: 4 } : { y: k.y - 1, m: 12, w: 4 }
 }
 const weekKey = (k: { y: number; m: number; w: number }) => `${k.y}-${k.m}-${k.w}`
 const parseWeekKey = (s: string | null) => {
@@ -276,12 +274,22 @@ export async function startAutoRunIfDue(env: Env, at = new Date()): Promise<stri
   const rt = await loadRuntime(env)
   const now = taipeiNow(at)
   const today = ymd(now.y, now.m, now.d)
-  if (!cfg.autoEnabled || now.h < cfg.autoHour || rt.lastAutoDate === today) return []
+  if (now.h < cfg.autoHour || rt.lastAutoDate === today) return []
+  // A report that is switched off is not caught up later: switching it on starts with the latest
+  // day (yesterday) and the latest finished week, not with the whole time it was off.
+  const y2 = addDays(now, -2)
+  const off: Partial<Runtime> = {}
+  if (!cfg.autoEnabled || !cfg.autoDaily) Object.assign(off, { lastAutoDaily: ymd(y2.y, y2.m, y2.d), waitingDaily: null })
+  if (!cfg.autoEnabled || !cfg.autoSkill) Object.assign(off, { lastAutoWeek: weekKey(prevWeek(lastFinishedWeek(now))), waitingWeek: null })
+  if (!cfg.autoEnabled) {
+    await saveRuntime(env, off) // lastAutoDate is not set, so switching on later today still runs today
+    return []
+  }
   if (!(await env.DB.prepare("SELECT value FROM settings WHERE key = 'icx_login'").first())) return []
-  const patch: Partial<Runtime> = { lastAutoDate: today }
+  const patch: Partial<Runtime> = { ...off, lastAutoDate: today }
   const started: string[] = []
 
-  if (!missingForJob(cfg, 'daily').length) {
+  if (cfg.autoDaily && !missingForJob(cfg, 'daily').length) {
     const yesterday = addDays(now, -1)
     const candidates: string[] = []
     for (let i = MAX_CATCH_UP_DAYS - 1; i >= 0; i--) {
@@ -310,7 +318,7 @@ export async function startAutoRunIfDue(env: Env, at = new Date()): Promise<stri
     patch.waitingDaily = waiting
   }
 
-  if (!missingForJob(cfg, 'skill').length) {
+  if (cfg.autoSkill && !missingForJob(cfg, 'skill').length) {
     const latest = lastFinishedWeek(now)
     const last = parseWeekKey(rt.lastAutoWeek)
     const weeks: { y: number; m: number; w: number }[] = []

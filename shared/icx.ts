@@ -45,8 +45,11 @@ export interface IcxConfig {
   teams: IcxTeam[]
   aliases: IcxAlias[]
   csatDisplay: CsatDisplay
-  /** Automatic run on or off */
+  /** Automatic run on or off (master switch) */
   autoEnabled: boolean
+  /** Per report: include it in the automatic run */
+  autoDaily: boolean
+  autoSkill: boolean
   /** Hour of the automatic run, Taipei time (0–23). It reads YESTERDAY for the Daily chat report. */
   autoHour: number
 }
@@ -59,6 +62,8 @@ export const DEFAULT_ICX_CONFIG: IcxConfig = {
   aliases: [],
   csatDisplay: 'as_sheet',
   autoEnabled: false,
+  autoDaily: true,
+  autoSkill: true,
   autoHour: 4,
 }
 
@@ -133,7 +138,7 @@ export function validateIcxConfig(input: unknown, allowLocal = false): { ok: tru
   const autoHour = i.autoHour ?? 4
   if (typeof autoHour !== 'number' || !Number.isInteger(autoHour) || autoHour < 0 || autoHour > 23) errors.autoHour = 'Choose an hour'
   if (Object.keys(errors).length) return { ok: false, errors }
-  return { ok: true, value: { baseUrl, workspaceId, brands, teams, aliases, csatDisplay, autoEnabled: !!i.autoEnabled, autoHour } }
+  return { ok: true, value: { baseUrl, workspaceId, brands, teams, aliases, csatDisplay, autoEnabled: !!i.autoEnabled, autoDaily: i.autoDaily !== false, autoSkill: i.autoSkill !== false, autoHour } }
 }
 
 export function icxConfigWithDefaults(stored: unknown): IcxConfig {
@@ -272,6 +277,45 @@ export function weekSpan(y: number, m: number, w: number, today: Ymd) {
   if (ymdNum(y, m, range.start) > todayNum) return null
   const end = ymdNum(y, m, range.end) > todayNum ? today.d : range.end
   return { range, start: range.start, end }
+}
+
+/** The week that ended most recently before today: on the 8th → Week 1, 15th → Week 2, 22nd → Week 3, 1st → last month's Week 4. */
+export function lastFinishedWeek(today: Ymd): { y: number; m: number; w: number } {
+  if (today.d >= 22) return { y: today.y, m: today.m, w: 3 }
+  if (today.d >= 15) return { y: today.y, m: today.m, w: 2 }
+  if (today.d >= 8) return { y: today.y, m: today.m, w: 1 }
+  const p = addDays({ y: today.y, m: today.m, d: 1 }, -1)
+  return { y: p.y, m: p.m, w: 4 }
+}
+
+/**
+ * When the next automatic run of a report happens and which data it writes (Taipei time).
+ * Daily chat report: every day at the hour, writing the day before.
+ * Skill report: on the 1st, 8th, 15th and 22nd at the hour, writing the week that just ended.
+ * Null when the automatic run of that report is off.
+ */
+export function nextAutoRun(
+  cfg: IcxConfig,
+  kind: IcxJobKind,
+  now: Ymd & { h: number },
+  lastAutoDate: string | null = null,
+): { day: Ymd; date?: Ymd; week?: { y: number; m: number; w: number }; year: number; soon?: boolean } | null {
+  if (!cfg.autoEnabled || !(kind === 'daily' ? cfg.autoDaily : cfg.autoSkill)) return null
+  for (let i = 0; i < 40; i++) {
+    const day = addDays(now, i)
+    // Past the hour today: if today's automatic run has not happened yet, the next cron check does it.
+    const soon = i === 0 && now.h >= cfg.autoHour
+    if (soon && lastAutoDate === ymd(now.y, now.m, now.d)) continue
+    if (kind === 'daily') {
+      const date = addDays(day, -1)
+      return { day, date, year: date.y, soon }
+    }
+    if ([1, 8, 15, 22].includes(day.d)) {
+      const week = lastFinishedWeek(day)
+      return { day, week, year: week.y, soon }
+    }
+  }
+  return null
 }
 
 // ─────────────────────────── sheet helpers ───────────────────────────

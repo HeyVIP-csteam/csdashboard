@@ -50,7 +50,7 @@ async function status(env: Env): Promise<IcxStatus> {
     config: cfg,
     targets: results,
     active: await activeJob(env),
-    history: await jobHistory(env),
+    history: await jobHistory(env, 80),
   }
 }
 
