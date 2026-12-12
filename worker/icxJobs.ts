@@ -78,6 +78,10 @@ interface SkillUnit extends IcxUnitView {
   agentsBy?: Record<string, LeaderboardAgent[]>
   /** Sheet groups that have no Google Sheet for this year (not written) */
   missing?: string[]
+  /** Whole-week attempts of the group being loaded */
+  wholeTries?: number
+  /** Groups whose week had to be loaded day by day (times are averages of days) */
+  approx?: string[]
 }
 
 interface JobState {
@@ -114,12 +118,10 @@ export interface Runtime {
   waitingDaily?: string | null
   waitingWeek?: string | null
   lastCronAt: string | null
-  /** The whole-week leaderboard request timed out recently: go day by day until then (ms). */
-  skipWholeUntil: number
 }
 
 const DAYS_IN_PARALLEL = 3
-const SKIP_WHOLE_MS = 7 * 24 * 3600 * 1000
+const WHOLE_TRIES = 3
 const LEASE_MS = 3 * 60 * 1000
 const PREVIEW_LIMIT = 2000
 const nowIso = () => new Date().toISOString()
@@ -136,7 +138,7 @@ export async function loadConfig(env: Env): Promise<IcxConfig> {
 
 export async function loadRuntime(env: Env): Promise<Runtime> {
   const r = await env.DB.prepare("SELECT value FROM settings WHERE key = 'icx_runtime'").first<{ value: string }>()
-  const base: Runtime = { lastAutoDate: null, lastAutoDaily: null, lastAutoWeek: null, lastCronAt: null, skipWholeUntil: 0 }
+  const base: Runtime = { lastAutoDate: null, lastAutoDaily: null, lastAutoWeek: null, lastCronAt: null }
   try {
     return { ...base, ...(r ? JSON.parse(r.value) : {}) }
   } catch {
@@ -637,14 +639,17 @@ async function runSkillUnit(env: Env, cfg: IcxConfig, st: JobState, u: SkillUnit
   let calledIcx = false
 
   if (u.phase === 'whole') {
-    const rt = await loadRuntime(env)
-    if (span.start === span.end || Date.now() < rt.skipWholeUntil) {
+    // Always ask ICX for the whole week first: its own weekly FRT / MRT / AHT are exact, while
+    // averaging single days is only an approximation (worst for agents with few chats).
+    // A timeout is retried as a whole week (up to WHOLE_TRIES); only then are days used.
+    if (span.start === span.end) {
       u.phase = 'days'
       u.pendingDays = allDays()
       u.tries = {}
-      u.notes = { 0: span.start === span.end ? '' : 'day by day (ICX is too slow for a whole week)' }
+      u.notes = { 0: '' }
     } else {
       calledIcx = true
+      if ((u.wholeTries ?? 0) > 0) await sleep(5000)
       const load = async (force: boolean) => slim(await fetchLeaderboard(gcfg, await getToken(env, cfg, force), ymd(u.y, u.m, span.start), ymd(u.y, u.m, span.end)))
       try {
         u.agents = await load(false)
@@ -654,12 +659,17 @@ async function runSkillUnit(env: Env, cfg: IcxConfig, st: JobState, u: SkillUnit
           u.agents = await load(true)
           u.phase = 'write'
         } else if (e instanceof IcxError && e.kind === 'timeout') {
-          await saveRuntime(env, { skipWholeUntil: Date.now() + SKIP_WHOLE_MS })
+          u.wholeTries = (u.wholeTries ?? 0) + 1
+          u.state = 'running'
+          if (u.wholeTries < WHOLE_TRIES) {
+            u.text = `${prefix}whole week timed out (${u.wholeTries}/${WHOLE_TRIES}) — trying the whole week again`
+            return
+          }
           u.phase = 'days'
           u.pendingDays = allDays()
           u.tries = {}
-          u.notes = { 0: 'whole week timed out → day by day' }
-          u.state = 'running'
+          u.notes = { 0: `whole week timed out ${WHOLE_TRIES}× → day by day` }
+          u.approx = [...(u.approx ?? []), group]
           u.text = `${prefix}${u.notes[0]} · 0/${u.pendingDays.length} days`
           return
         } else throw e
@@ -707,6 +717,7 @@ async function runSkillUnit(env: Env, cfg: IcxConfig, st: JobState, u: SkillUnit
     if ((u.gi ?? 0) + 1 < u.groups.length) {
       u.gi = (u.gi ?? 0) + 1
       u.phase = 'whole'
+      u.wholeTries = 0
       u.state = 'running'
       u.text = `${GROUP_LABEL[group]} loaded · loading ${GROUP_LABEL[u.groups[u.gi]]}…`
       return
@@ -743,6 +754,12 @@ async function runSkillUnit(env: Env, cfg: IcxConfig, st: JobState, u: SkillUnit
         parts.push(`⚠️ CSAT not found (${GROUP_LABEL[g]})`)
         warn = true
       }
+    }
+    if (u.approx?.length) {
+      parts.push(
+        `⚠️ ${u.approx.map((g) => GROUP_LABEL[g]).join(' / ')}: ICX was too slow for the whole week, so FRT / MRT / AHT are averages of single days — run this week again later for ICX’s exact weekly figures`,
+      )
+      warn = true
     }
     if (u.missing?.length) {
       parts.push(`⚠️ ${u.missing.map((g) => GROUP_LABEL[g]).join(' / ')} ${u.y} Google Sheet not connected — not written`)
