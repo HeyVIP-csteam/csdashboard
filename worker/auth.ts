@@ -121,6 +121,12 @@ auth.get('/state', async (c) => {
   return c.json(state)
 })
 
+/** Names (only names, never emails) of the active Owners, for the sign-in page's "Forgot password?" note. */
+auth.get('/owners', async (c) => {
+  const { results } = await c.env.DB.prepare("SELECT name FROM users WHERE role = 'owner' AND status = 'active' ORDER BY primary_owner DESC, name").all<{ name: string }>()
+  return c.json({ owners: results.map((r) => r.name) })
+})
+
 /** Creates the first Owner. Works only while there are no users and with the SETUP_CODE secret. */
 auth.post('/setup', async (c) => {
   const body = await readJson<{ code: string; email: string; name: string; password: string }>(c)

@@ -117,6 +117,14 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [forgot, setForgot] = useState(false)
+  const [owners, setOwners] = useState<string[] | null>(null)
+  const openForgot = () => {
+    setForgot(!forgot)
+    if (owners === null)
+      api<{ owners: string[] }>('/api/auth/owners')
+        .then((r) => setOwners(r.owners))
+        .catch(() => setOwners([]))
+  }
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -138,15 +146,20 @@ export function LoginPage() {
         <TextField label="Email" type="email" value={email} onChange={setEmail} autoComplete="email" autoFocus />
         <TextField label="Password" type="password" value={password} onChange={setPassword} autoComplete="current-password" />
         <div className="-mt-1 text-right">
-          <button type="button" onClick={() => setForgot(!forgot)} aria-expanded={forgot} className="text-[12px] font-medium text-accent hover:underline">
+          <button type="button" onClick={openForgot} aria-expanded={forgot} className="text-[12px] font-medium text-accent hover:underline">
             Forgot password?
           </button>
         </div>
         {forgot && (
           <div role="note" className="rounded-lg border border-line bg-canvas px-3.5 py-3 text-[12px] leading-relaxed text-ink-2">
             <p className="font-semibold text-ink">Reset your password</p>
+            {owners && owners.length > 0 && (
+              <p className="mt-1.5">
+                Contact {owners.length === 1 ? 'the Owner' : 'an Owner'}: <span className="font-semibold text-ink">{owners.length > 1 ? `${owners.slice(0, -1).join(', ')} or ${owners[owners.length - 1]}` : owners[0]}</span>
+              </p>
+            )}
             <ol className="mt-1.5 list-decimal space-y-1 pl-4">
-              <li>Ask an Owner of this dashboard to open User Management.</li>
+              <li>Ask {owners && owners.length ? 'them' : 'an Owner of this dashboard'} to open User Management.</li>
               <li>They click the key button next to your name and send you the reset link.</li>
               <li>Open the link and choose a new password. It works once and expires in 7 days.</li>
             </ol>
