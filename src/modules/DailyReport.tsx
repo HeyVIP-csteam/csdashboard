@@ -34,7 +34,7 @@ function DailyBreakdown({ month, rows, selected, latestDate, onSelect }: { month
       <table className="w-full border-separate border-spacing-0 text-[12px] tabular">
         <thead className="sticky top-0 z-10 bg-canvas">
           <tr>
-            <th rowSpan={2} className="sticky left-0 z-20 border-b-2 border-r-2 border-line-strong bg-canvas px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-ink-2">
+            <th rowSpan={2} className="sticky left-0 z-20 border-b-2 border-r-2 border-line-strong bg-canvas px-3 py-2 text-center text-[11px] font-semibold uppercase tracking-wide text-ink-2">
               Date
             </th>
             <th colSpan={BRANDS.length + 1} className="border-b border-r-2 border-b-line border-r-line-strong bg-accent-soft/60 px-3 py-2 text-center text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--color-s1)' }}>
@@ -48,11 +48,11 @@ function DailyBreakdown({ month, rows, selected, latestDate, onSelect }: { month
             {(['agent', 'bot'] as const).map((k) => (
               <Fragment key={k}>
                 {BRANDS.map((b) => (
-                  <th key={k + b} className="border-b-2 border-r border-b-line-strong border-r-line bg-canvas px-3 py-2 text-right text-[11px] font-semibold text-ink-2">
+                  <th key={k + b} className="border-b-2 border-r border-b-line-strong border-r-line bg-canvas px-3 py-2 text-center text-[11px] font-semibold text-ink-2">
                     {b}
                   </th>
                 ))}
-                <th key={k + 'total'} className={clsx('border-b-2 border-b-line-strong bg-line/60 px-3 py-2 text-right text-[11px] font-bold text-ink', k === 'agent' && 'border-r-2 border-r-line-strong')}>
+                <th key={k + 'total'} className={clsx('border-b-2 border-b-line-strong bg-line/60 px-3 py-2 text-center text-[11px] font-bold text-ink', k === 'agent' && 'border-r-2 border-r-line-strong')}>
                   Total
                 </th>
               </Fragment>

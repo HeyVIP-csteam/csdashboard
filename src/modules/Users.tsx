@@ -19,7 +19,7 @@ function PermissionMatrix() {
         <table className="w-full text-[13px]">
           <thead>
             <tr className="bg-canvas text-[11px] uppercase tracking-wide text-ink-2">
-              <th className="border-b-2 border-line-strong px-3 py-2.5 text-left font-semibold">Permission</th>
+              <th className="border-b-2 border-line-strong px-3 py-2.5 text-center font-semibold">Permission</th>
               {ROLES.map((r) => (
                 <th key={r} className="border-b-2 border-l border-line-strong border-l-line px-3 py-2.5 text-center font-semibold">
                   {ROLE_LABELS[r]}
@@ -225,7 +225,7 @@ export function UsersPage() {
               <thead>
                 <tr className="bg-canvas text-[11px] uppercase tracking-wide text-ink-2">
                   {['Name', 'Email', 'Role', 'Status', 'Last sign-in', ''].map((h, i) => (
-                    <th key={i} className="border-b-2 border-r border-b-line-strong border-r-line px-3 py-2.5 text-left font-semibold last:border-r-0">
+                    <th key={i} className="border-b-2 border-r border-b-line-strong border-r-line px-3 py-2.5 text-center font-semibold last:border-r-0">
                       {h}
                     </th>
                   ))}

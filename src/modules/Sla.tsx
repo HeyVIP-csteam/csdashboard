@@ -175,10 +175,10 @@ export function SlaPage() {
   const byAgentMax = Math.max(1, ...activeAgents.flatMap((a) => [a.frtSec ?? 0, a.mrtSec ?? 0]))
   const weeksLabel = c.weeks.length ? `${fmtDate(c.weeks.reduce((a, b) => (a.weekStart < b.weekStart ? a : b)).weekStart, { day: 'numeric', month: 'short' })} – ${fmtDate(c.weeks.reduce((a, b) => (a.weekEnd > b.weekEnd ? a : b)).weekEnd)}` : 'no complete weeks'
 
-  const Th = ({ k, children, right }: { k?: SortKey; children: React.ReactNode; right?: boolean }) => {
+  const Th = ({ k, children }: { k?: SortKey; children: React.ReactNode; right?: boolean }) => {
     const active = k && sort.key === k
     return (
-      <th scope="col" className={clsx('whitespace-nowrap border-b-2 border-r border-b-line-strong border-r-line px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-ink-2 last:border-r-0', right ? 'text-right' : 'text-left')}>
+      <th scope="col" className={clsx('whitespace-nowrap border-b-2 border-r border-b-line-strong border-r-line px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-ink-2 last:border-r-0 text-center')}>
         {k ? (
           <button type="button" className={clsx('inline-flex items-center gap-1 uppercase tracking-wide hover:text-ink', active && 'text-ink')} onClick={() => setSort({ key: k, dir: active && sort.dir === 'desc' ? 'asc' : 'desc' })}>
             {children}

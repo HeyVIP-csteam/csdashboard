@@ -10,7 +10,7 @@ export interface Column<T> {
   /** Value used for sorting; null always sorts last. */
   sortValue?: (row: T) => number | string | null
   align?: 'left' | 'right' | 'center'
-  /** Header alignment when it differs from the cells (e.g. centered titles over right-aligned numbers) */
+  /** Header alignment; headers are centered on every page unless set */
   headerAlign?: 'left' | 'right' | 'center'
   className?: string
 }
@@ -64,7 +64,7 @@ export function DataTable<T>({ rows, columns, rowKey, defaultSort, searchable, s
               {columns.map((c) => {
                 const active = sort?.key === c.key
                 return (
-                  <th key={c.key} scope="col" className={clsx('whitespace-nowrap border-b-2 border-r border-b-line-strong border-r-line px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-ink-2 last:border-r-0', (c.headerAlign ?? c.align) === 'right' ? 'text-right' : (c.headerAlign ?? c.align) === 'center' ? 'text-center' : 'text-left', c.className)}>
+                  <th key={c.key} scope="col" className={clsx('whitespace-nowrap border-b-2 border-r border-b-line-strong border-r-line px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-ink-2 last:border-r-0', (c.headerAlign ?? 'center') === 'right' ? 'text-right' : (c.headerAlign ?? 'center') === 'center' ? 'text-center' : 'text-left', c.className)}>
                     {c.sortValue ? (
                       <button
                         className={clsx('inline-flex items-center gap-1 uppercase tracking-wide hover:text-ink', active && 'text-ink')}
