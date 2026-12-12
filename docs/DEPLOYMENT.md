@@ -129,8 +129,9 @@ year 2027; keep the 2026 ones enabled.
    Settings: Variables → add `PAGES_URL` = `https://heyvip-csdashboard.pages.dev` and secret
    `CRON_SECRET` = the same value as in the Pages project; Triggers → Cron → `0 * * * *` (every hour).
    Free plan; the page shows "Cron Worker connected" after its first check.
-4. **ICX Automation page:** *Import from Apps Script* (paste the three scripts; only their SETTINGS
-   are read), check the brands, teams and aliases, Save. Add the ICX login (it is tested before it
+4. **ICX Automation page:** *Import from Apps Script* three times — choose the script type
+   (Daily chat report / Skill report Internal / Skill report Outsource), paste that script (only its
+   SETTINGS are read) — then check the brands, teams and aliases and Save. Add the ICX login (it is tested before it
    is saved; the password is encrypted and never shown again).
 5. Run **Test (no write)** for a day and a month and compare with the sheets. Then turn the
    **Automatic run** on (default 04:00 Taipei time; any hour can be chosen).

@@ -475,14 +475,43 @@ export function shortList(names: string[]): string {
   return short.length > 4 ? `${short.slice(0, 4).join(', ')} +${short.length - 4}` : short.join(', ')
 }
 
+export type ImportScriptKind = 'daily' | 'skill_internal' | 'skill_outsource'
+
+export const IMPORT_SCRIPT_LABELS: Record<ImportScriptKind, string> = {
+  daily: 'Daily chat report (BotAgentReport.gs)',
+  skill_internal: 'Skill report — Internal (WeeklyReport.gs)',
+  skill_outsource: 'Skill report — Outsource (WeeklyReport.gs)',
+}
+
 /**
- * Reads the SETTINGS block of the existing Apps Scripts (pasted by an Owner)
- * into a config, so nothing has to be typed twice. Only plain values are read;
- * the script is never run.
+ * Reads the SETTINGS block of one of the existing Apps Scripts (pasted by an Owner) into the
+ * config, so nothing has to be typed twice. The Owner says which script it is: the Daily chat
+ * report script gives the brands; a Skill report script gives its team(s), written to the
+ * Internal or Outsource sheet as chosen, and the name aliases. Only plain values are read; the
+ * script is never run.
  */
-export function importFromAppsScript(text: string, base: IcxConfig): { config: IcxConfig; found: string[] } {
-  const cfg: IcxConfig = { ...base, brands: [...base.brands], teams: [...base.teams], aliases: [...base.aliases] }
+export function importFromAppsScript(text: string, base: IcxConfig, kind: ImportScriptKind): { config: IcxConfig; found: string[]; problem: string | null } {
+  const cfg: IcxConfig = { ...base, brands: [...base.brands], teams: base.teams.map((t) => ({ ...t })), aliases: [...base.aliases] }
   const found: string[] = []
+  const hasBrands = /BRANDS_\s*=\s*\[/.test(text)
+  const hasTeams = /TEAM_IDS_\s*=\s*\[/.test(text)
+  if (kind === 'daily' && !hasBrands)
+    return {
+      config: base,
+      found,
+      problem: hasTeams
+        ? 'This looks like a Skill report script (it has TEAM_IDS_). Choose Skill report above, or paste the Daily chat report script.'
+        : 'No BRANDS_ found — paste the Daily chat report script (BotAgentReport.gs).',
+    }
+  if (kind !== 'daily' && !hasTeams)
+    return {
+      config: base,
+      found,
+      problem: hasBrands
+        ? 'This looks like the Daily chat report script (it has BRANDS_). Choose Daily chat report above, or paste a Skill report script.'
+        : 'No TEAM_IDS_ found — paste a Skill report script (WeeklyReport.gs).',
+    }
+
   const url = text.match(/BASE_URL_\s*=\s*['"]([^'"]+)['"]/)
   if (url) {
     cfg.baseUrl = url[1].replace(/\/+$/, '')
@@ -493,42 +522,39 @@ export function importFromAppsScript(text: string, base: IcxConfig): { config: I
     cfg.workspaceId = ws[1]
     found.push('workspace ID')
   }
-  const brandsBlock = text.match(/BRANDS_\s*=\s*\[([\s\S]*?)\];/)
-  if (brandsBlock) {
+
+  if (kind === 'daily') {
     const brands: IcxBrand[] = []
-    for (const m of brandsBlock[1].matchAll(/name:\s*['"]([^'"]+)['"]\s*,\s*bot:\s*['"]([^'"]+)['"]\s*,\s*agentCol:\s*(\d+)\s*,\s*botCol:\s*(\d+)/g)) {
+    for (const m of (text.match(/BRANDS_\s*=\s*\[([\s\S]*?)\];/)?.[1] ?? '').matchAll(/name:\s*['"]([^'"]+)['"]\s*,\s*bot:\s*['"]([^'"]+)['"]\s*,\s*agentCol:\s*(\d+)\s*,\s*botCol:\s*(\d+)/g)) {
       brands.push({ name: m[1], botId: m[2], agentCol: numToCol(+m[3]), botCol: numToCol(+m[4]) })
     }
     if (brands.length) {
       cfg.brands = brands
       found.push(`${brands.length} brand(s)`)
     }
+    return { config: cfg, found, problem: brands.length ? null : 'BRANDS_ is there but no brand could be read.' }
   }
-  // Several scripts can be pasted together (e.g. both Weekly scripts): every TEAM_IDS_ and NAME_ALIASES_ block is read.
-  const added: IcxTeam[] = []
-  for (const block of text.matchAll(/TEAM_IDS_\s*=\s*\[([\s\S]*?)\];/g)) {
-    for (const line of block[1].split('\n')) {
-      const m = line.match(/['"]([0-9a-fA-F-]{8,64})['"]\s*,?\s*(?:\/\/\s*(.*))?/)
-      if (!m || cfg.teams.some((t) => t.id === m[1]) || added.some((t) => t.id === m[1])) continue
-      const hasInternal = [...cfg.teams, ...added].some((t) => t.sheet === 'internal')
-      added.push({ id: m[1], name: (m[2] ?? '').trim() || `Team ${cfg.teams.length + added.length + 1}`, sheet: hasInternal ? 'outsource' : 'internal' })
-    }
+
+  const sheet = kind === 'skill_internal' ? 'internal' : 'outsource'
+  let teams = 0
+  for (const line of (text.match(/TEAM_IDS_\s*=\s*\[([\s\S]*?)\];/)?.[1] ?? '').split('\n')) {
+    const m = line.match(/['"]([0-9a-fA-F-]{8,64})['"]\s*,?\s*(?:\/\/\s*(.*))?/)
+    if (!m) continue
+    const existing = cfg.teams.find((t) => t.id === m[1])
+    if (existing) existing.sheet = sheet
+    else cfg.teams.push({ id: m[1], name: (m[2] ?? '').trim() || `Team ${cfg.teams.length + 1}`, sheet })
+    teams++
   }
-  if (added.length) {
-    cfg.teams = [...cfg.teams, ...added]
-    found.push(`${added.length} team(s)`)
-  }
+  if (teams) found.push(`${teams} team(s) → ${sheet === 'internal' ? 'Internal' : 'Outsource'}`)
   let aliasCount = 0
-  for (const block of text.matchAll(/NAME_ALIASES_\s*=\s*\{([\s\S]*?)\};/g)) {
-    for (const m of block[1].matchAll(/['"]([^'"]+)['"]\s*:\s*['"]([^'"]+)['"]/g)) {
-      if (!cfg.aliases.some((a) => a.sheetName === m[1])) {
-        cfg.aliases.push({ sheetName: m[1], icxName: m[2] })
-        aliasCount++
-      }
+  for (const m of (text.match(/NAME_ALIASES_\s*=\s*\{([\s\S]*?)\};/)?.[1] ?? '').matchAll(/['"]([^'"]+)['"]\s*:\s*['"]([^'"]+)['"]/g)) {
+    if (!cfg.aliases.some((a) => a.sheetName === m[1])) {
+      cfg.aliases.push({ sheetName: m[1], icxName: m[2] })
+      aliasCount++
     }
   }
   if (aliasCount) found.push(`${aliasCount} name alias(es)`)
   const csat = text.match(/CSAT_DISPLAY_\s*=\s*['"](as_sheet|out_of_5|score)['"]/)
   if (csat) cfg.csatDisplay = csat[1] as CsatDisplay
-  return { config: cfg, found }
+  return { config: cfg, found, problem: teams ? null : 'TEAM_IDS_ is there but no team ID could be read.' }
 }

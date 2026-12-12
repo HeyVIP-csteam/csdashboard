@@ -26,7 +26,9 @@ import {
 import {
   CSAT_DISPLAY_LABELS,
   JOB_LABELS,
+  IMPORT_SCRIPT_LABELS,
   importFromAppsScript,
+  type ImportScriptKind,
   missingForJob,
   type CsatDisplay,
   type IcxConfig,
@@ -972,10 +974,10 @@ function ConfigCard({ st, onChange }: { st: IcxStatus; onChange: (s: IcxStatus) 
         <ImportModal
           base={draft}
           onClose={() => setImporting(false)}
-          onApply={(c) => {
+          onApply={(c, kind) => {
             setDraft(c)
             setImporting(false)
-            setMsg({ ok: true, text: 'Imported — check the values, then Save' })
+            setMsg({ ok: true, text: `${IMPORT_SCRIPT_LABELS[kind].split(' (')[0]} imported — check the values, then Save` })
           }}
         />
       )}
@@ -983,31 +985,56 @@ function ConfigCard({ st, onChange }: { st: IcxStatus; onChange: (s: IcxStatus) 
   )
 }
 
-function ImportModal({ base, onClose, onApply }: { base: IcxConfig; onClose: () => void; onApply: (c: IcxConfig) => void }) {
+function ImportModal({ base, onClose, onApply }: { base: IcxConfig; onClose: () => void; onApply: (c: IcxConfig, kind: ImportScriptKind) => void }) {
+  const [kind, setKind] = useState<ImportScriptKind | ''>('')
   const [text, setText] = useState('')
-  const result = useMemo(() => (text.trim() ? importFromAppsScript(text, base) : null), [text, base])
+  const result = useMemo(() => (kind && text.trim() ? importFromAppsScript(text, base, kind) : null), [text, base, kind])
+  const ready = !!result && !result.problem && result.found.length > 0
   return (
     <Modal
       title="Import from Apps Script"
-      description="Paste one or more of the scripts (or just their SETTINGS part). Only the settings are read; nothing is run. Paste the Daily and both Weekly scripts to get brands and both teams."
+      description="Choose which script you are pasting, then paste it (the whole script or just its SETTINGS part). Only the settings are read; nothing is run. Do this once for each of the three scripts."
       onClose={onClose}
       width="max-w-2xl"
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" disabled={!result?.found.length} onClick={() => result && onApply(result.config)}>
+          <Button variant="primary" disabled={!ready} onClick={() => result && kind && onApply(result.config, kind)}>
             Use these settings
           </Button>
         </>
       }
     >
-      <textarea
-        className={clsx(inputClass, 'h-56 font-mono text-xs')}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        placeholder="var BASE_URL_ = '…'; var WORKSPACE_ID_ = '…'; var BRANDS_ = [ … ];"
-      />
-      <p className="mt-2 text-xs text-ink-3">{result ? (result.found.length ? `Found: ${result.found.join(', ')}` : 'No settings found in this text.') : 'Waiting for text…'}</p>
+      <div className="space-y-3">
+        <Field label="Which script is this?" hint="The Skill report choice decides which sheet that script's team is written to.">
+          <select className={inputClass} value={kind} onChange={(e) => setKind(e.target.value as ImportScriptKind)}>
+            <option value="" disabled>
+              Choose a script…
+            </option>
+            {Object.entries(IMPORT_SCRIPT_LABELS).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <textarea
+          className={clsx(inputClass, 'h-56 font-mono text-xs')}
+          value={text}
+          disabled={!kind}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={
+            !kind
+              ? 'Choose the script above first'
+              : kind === 'daily'
+                ? "var BASE_URL_ = '…'; var WORKSPACE_ID_ = '…'; var BRANDS_ = [ … ];"
+                : "var BASE_URL_ = '…'; var WORKSPACE_ID_ = '…'; var TEAM_IDS_ = [ … ]; var NAME_ALIASES_ = { … };"
+          }
+        />
+        <p className={clsx('text-xs', result?.problem ? 'text-bad' : ready ? 'text-good' : 'text-ink-3')}>
+          {!kind ? 'Choose the script first.' : !result ? 'Waiting for text…' : result.problem ? result.problem : `Found: ${result.found.join(', ')}`}
+        </p>
+      </div>
     </Modal>
   )
 }
