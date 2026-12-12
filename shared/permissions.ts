@@ -6,14 +6,14 @@
 import type { Role } from './types'
 
 export const PERMISSIONS = {
-  viewDashboard: 'View all dashboard modules',
-  useFilters: 'Apply date and brand filters',
-  generateReports: 'Generate and download management reports',
-  manageSources: 'Manage Google Sheets connections and column mapping',
-  runSync: 'Configure synchronisation and refresh data',
-  viewLogs: 'View system and sync logs',
-  manageUsers: 'Manage users',
-  manageSettings: 'Change system settings (branding, timezone, defaults)',
+  viewDashboard: 'View all analytics pages',
+  useFilters: 'Use date, brand and team filters',
+  generateReports: 'Create, download and print management reports',
+  manageSources: 'Add, change and remove Google Sheets in Data Sources',
+  runSync: 'Refresh data from Google Sheets',
+  viewLogs: 'View sync history',
+  manageUsers: 'Add users, change roles, disable or remove users',
+  manageSettings: 'Change Settings (SLA targets, containment target, automatic refresh, default date range)',
 } as const
 
 export type Permission = keyof typeof PERMISSIONS
