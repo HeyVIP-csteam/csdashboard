@@ -447,7 +447,12 @@ export interface ApiMap {
 export function buildApiMap(agents: LeaderboardAgent[]): ApiMap {
   const csatKey = detectCsatField(agents)
   const csatCountKey = detectCsatCountField(agents, csatKey)
-  const acc = new Map<string, { name: string; total: number; w: number; frt: number; mrt: number; aht: number; cs: number; cw: number }>()
+  // Times are averaged weighted by chats, over the rows that have a value: a day with chats but
+  // 0 / empty FRT, MRT or AHT (nothing answered or closed yet) is left out of that average, as ICX
+  // does for a whole week. With one row per agent (whole-week request) the value is ICX's own.
+  type Acc = { name: string; total: number; sum: Record<'frt' | 'mrt' | 'aht', number>; wt: Record<'frt' | 'mrt' | 'aht', number>; cs: number; cw: number }
+  const acc = new Map<string, Acc>()
+  const FIELDS = { frt: FIELD_FRT, mrt: FIELD_MRT, aht: FIELD_AHT } as const
   for (const ag of agents) {
     const raw = String(ag.agent_name ?? '').trim()
     if (!raw) continue
@@ -455,12 +460,15 @@ export function buildApiMap(agents: LeaderboardAgent[]): ApiMap {
     const total = num(ag[FIELD_TOTAL_CHAT])
     const w = total || 1
     let s = acc.get(key)
-    if (!s) acc.set(key, (s = { name: raw, total: 0, w: 0, frt: 0, mrt: 0, aht: 0, cs: 0, cw: 0 }))
+    if (!s) acc.set(key, (s = { name: raw, total: 0, sum: { frt: 0, mrt: 0, aht: 0 }, wt: { frt: 0, mrt: 0, aht: 0 }, cs: 0, cw: 0 }))
     s.total += total
-    s.w += w
-    s.frt += num(ag[FIELD_FRT]) * w
-    s.mrt += num(ag[FIELD_MRT]) * w
-    s.aht += num(ag[FIELD_AHT]) * w
+    for (const f of ['frt', 'mrt', 'aht'] as const) {
+      const v = num(ag[FIELDS[f]])
+      if (v > 0) {
+        s.sum[f] += v * w
+        s.wt[f] += w
+      }
+    }
     const cs = csatKey ? num(ag[csatKey]) : 0
     const cw = csatCountKey ? num(ag[csatCountKey]) : w
     if (cs > 0 && cw > 0) {
@@ -471,7 +479,8 @@ export function buildApiMap(agents: LeaderboardAgent[]): ApiMap {
   const byName = new Map<string, AgentStats>()
   const index = new Map<string, IndexEntry>()
   for (const [key, s] of acc) {
-    const stats: AgentStats = { name: s.name, total: s.total, frt: s.w ? s.frt / s.w : 0, mrt: s.w ? s.mrt / s.w : 0, aht: s.w ? s.aht / s.w : 0, csat: s.cw ? s.cs / s.cw : 0 }
+    const avg = (f: 'frt' | 'mrt' | 'aht') => (s.wt[f] ? s.sum[f] / s.wt[f] : 0)
+    const stats: AgentStats = { name: s.name, total: s.total, frt: avg('frt'), mrt: avg('mrt'), aht: avg('aht'), csat: s.cw ? s.cs / s.cw : 0 }
     byName.set(key, stats)
     for (const k of nameKeys(s.name)) {
       const hit = index.get(k)
