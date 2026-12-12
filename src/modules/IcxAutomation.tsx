@@ -459,7 +459,7 @@ function ScheduleCard({ st, onChange }: { st: IcxStatus; onChange: (s: IcxStatus
         <ul className="space-y-1 text-xs text-ink-3">
           <li>• Daily chat report: the day before — the 1st’s numbers on the 2nd, the 2nd’s on the 3rd, and so on.</li>
           <li>• Skill report: once a week, when a week has finished — Week 1 (1-7) on the 8th, Week 2 on the 15th, Week 3 on the 22nd, Week 4 (22-end) on the 1st of the next month.</li>
-          <li>• A missed run catches up the next time (up to 7 days, and the last finished week).</li>
+          <li>• A missed run, or one waiting for a sheet to be connected, is filled in the next time (up to 31 days and 8 weeks).</li>
           <li>• Finished sheets are re-read so the dashboard shows the new numbers.</li>
         </ul>
         <div className="flex items-center gap-2 text-xs">
