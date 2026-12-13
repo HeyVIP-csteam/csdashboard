@@ -102,6 +102,7 @@ const ADDED_COLUMNS: { table: string; column: string; ddl: string }[] = [
   { table: 'data_sources', column: 'last_sync_attempt_at', ddl: 'ALTER TABLE data_sources ADD COLUMN last_sync_attempt_at TEXT' },
   { table: 'data_sources', column: 'last_sync_error', ddl: 'ALTER TABLE data_sources ADD COLUMN last_sync_error TEXT' },
   { table: 'users', column: 'primary_owner', ddl: 'ALTER TABLE users ADD COLUMN primary_owner INTEGER NOT NULL DEFAULT 0' },
+  { table: 'sessions', column: 'last_active_at', ddl: 'ALTER TABLE sessions ADD COLUMN last_active_at TEXT' },
 ]
 
 async function upgrade(db: D1Database): Promise<void> {

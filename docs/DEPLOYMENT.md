@@ -146,3 +146,12 @@ year 2027; keep the 2026 ones enabled.
 - One run at a time. Failed days or weeks can be retried from the run panel (a day retries only the
   brands that failed).
 - Run history (last 30) is on the page; a test run shows "now → new" for every cell it would write.
+
+## Sign-out after inactivity
+
+A session ends 7 days after sign-in, or earlier when the person has not used the dashboard (mouse,
+keyboard, touch, scroll) for the time set in **Settings → Security → Sign out after inactivity**
+(15 minutes to 8 hours; default 1 hour). A "Still there?" warning appears 1 minute before. The browser
+reports the idle seconds with every API call (`x-hv-idle`), so background refreshes don't keep an idle
+session alive, and the server ends the session itself when the time has passed (e.g. a laptop left
+asleep). Activity in one tab keeps the other tabs signed in.

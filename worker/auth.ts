@@ -11,11 +11,12 @@
  */
 import { Hono, type Context, type MiddlewareHandler } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
-import { INVITE_DAYS, SESSION_DAYS, normaliseEmail, validateEmail, validateName, validatePassword, type AuthState, type PublicUser, type UserStatus } from '../shared/auth'
+import { IDLE_HEADER, INVITE_DAYS, SESSION_DAYS, normaliseEmail, validateEmail, validateName, validatePassword, type AuthState, type PublicUser, type UserStatus } from '../shared/auth'
 import { can, type Permission } from '../shared/permissions'
 import type { Role } from '../shared/types'
 import { hashPassword, randomToken, safeEqual, sha256, verifyPassword } from './crypto'
-import type { AppEnv } from './env'
+import { withDefaults } from '../shared/settings'
+import type { AppEnv, Env } from './env'
 
 const COOKIE = 'hv_session'
 const DAY_MS = 86_400_000
@@ -35,7 +36,16 @@ export interface UserRow {
   primary_owner?: number
 }
 
-export const toPublicUser = (r: UserRow): PublicUser => ({ id: r.id, email: r.email, name: r.name, role: r.role, status: r.status, createdAt: r.created_at, lastLoginAt: r.last_login_at, primary: r.primary_owner === 1 })
+export const toPublicUser = (r: UserRow): PublicUser => ({
+  id: r.id,
+  email: r.email,
+  name: r.name,
+  role: r.role,
+  status: r.status,
+  createdAt: r.created_at,
+  lastLoginAt: r.last_login_at,
+  primary: r.primary_owner === 1,
+})
 
 const nowIso = () => new Date().toISOString()
 
@@ -53,23 +63,64 @@ export async function countUsers(db: D1Database): Promise<number> {
   return r?.n ?? 0
 }
 
-/** Resolves the signed-in, active user from the session cookie. */
+/** Idle sign-out minutes from Settings, cached briefly per isolate (read on every request). */
+let idleCache: { minutes: number; at: number } | null = null
+async function idleMinutes(env: Env): Promise<number> {
+  if (idleCache && Date.now() - idleCache.at < 60_000) return idleCache.minutes
+  const r = await env.DB.prepare("SELECT value FROM settings WHERE key = 'app'").first<{ value: string }>()
+  let stored: unknown = null
+  try {
+    stored = r ? JSON.parse(r.value) : null
+  } catch {
+    /* defaults */
+  }
+  const minutes = withDefaults(stored).idleSignOutMinutes
+  idleCache = { minutes, at: Date.now() }
+  return minutes
+}
+export function forgetIdleSetting(): void {
+  idleCache = null
+}
+
+/**
+ * Resolves the signed-in, active user from the session cookie.
+ * A session ends 7 days after sign-in, or earlier when the person has not used the dashboard
+ * (mouse, keyboard, touch) for the idle time set in Settings. The browser reports the idle
+ * seconds in a header; background refreshes therefore don't count as activity.
+ */
 export async function currentUser(c: Context<AppEnv>): Promise<UserRow | null> {
   const token = getCookie(c, COOKIE)
   if (!token) return null
+  const hash = await sha256(token)
   const row = await c.env.DB.prepare(
-    `SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.status = 'active'`,
+    `SELECT u.*, s.last_active_at AS s_last_active, s.created_at AS s_created FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ? AND u.status = 'active'`,
   )
-    .bind(await sha256(token), nowIso())
-    .first<UserRow>()
-  return row ?? null
+    .bind(hash, nowIso())
+    .first<UserRow & { s_last_active: string | null; s_created: string }>()
+  if (!row) return null
+
+  const now = Date.now()
+  const idleSec = Number(c.req.header(IDLE_HEADER))
+  const activeAt = Number.isFinite(idleSec) && idleSec >= 0 ? now - Math.min(idleSec, 365 * 86_400) * 1000 : now
+  const stored = Date.parse(row.s_last_active ?? row.s_created)
+  const lastActive = Math.max(stored, activeAt)
+  if (now - lastActive > (await idleMinutes(c.env)) * 60_000) {
+    await c.env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(hash).run()
+    deleteCookie(c, COOKIE, { path: '/', secure: true })
+    return null
+  }
+  if (lastActive - stored > 60_000) await c.env.DB.prepare('UPDATE sessions SET last_active_at = ? WHERE token_hash = ?').bind(new Date(lastActive).toISOString(), hash).run()
+  const { s_last_active: _a, s_created: _b, ...user } = row
+  void _a
+  void _b
+  return user as UserRow
 }
 
 export async function startSession(c: Context<AppEnv>, userId: string): Promise<void> {
   const token = randomToken()
   const now = Date.now()
-  await c.env.DB.prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
-    .bind(await sha256(token), userId, new Date(now).toISOString(), new Date(now + SESSION_DAYS * DAY_MS).toISOString())
+  await c.env.DB.prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at, last_active_at) VALUES (?, ?, ?, ?, ?)')
+    .bind(await sha256(token), userId, new Date(now).toISOString(), new Date(now + SESSION_DAYS * DAY_MS).toISOString(), new Date(now).toISOString())
     .run()
   await c.env.DB.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').bind(new Date(now).toISOString(), userId).run()
   setCookie(c, COOKIE, token, { httpOnly: true, secure: true, sameSite: 'Lax', path: '/', maxAge: SESSION_DAYS * 86_400 })
@@ -117,7 +168,7 @@ export const auth = new Hono<AppEnv>()
 
 auth.get('/state', async (c) => {
   const user = await currentUser(c)
-  const state: AuthState = { setupRequired: (await countUsers(c.env.DB)) === 0, user: user ? toPublicUser(user) : null }
+  const state: AuthState = { setupRequired: (await countUsers(c.env.DB)) === 0, user: user ? toPublicUser(user) : null, idleMinutes: user ? await idleMinutes(c.env) : undefined }
   return c.json(state)
 })
 
@@ -180,7 +231,10 @@ auth.post('/login', async (c) => {
 
 auth.post('/logout', async (c) => {
   const token = getCookie(c, COOKIE)
-  if (token) await c.env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256(token)).run()
+  if (token)
+    await c.env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?')
+      .bind(await sha256(token))
+      .run()
   deleteCookie(c, COOKIE, { path: '/', secure: true })
   return c.json({ ok: true })
 })

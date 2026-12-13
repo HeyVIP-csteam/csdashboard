@@ -4,7 +4,7 @@
  */
 import { Hono } from 'hono'
 import { validateSettings, withDefaults, type AppSettings } from '../shared/settings'
-import { requirePermission } from './auth'
+import { forgetIdleSetting, requirePermission } from './auth'
 import type { AppEnv, Env } from './env'
 
 export async function loadSettings(env: Env): Promise<AppSettings> {
@@ -35,5 +35,6 @@ settings.put('/', requirePermission('manageSettings'), async (c) => {
   )
     .bind(JSON.stringify(v.value), new Date().toISOString(), c.get('userId') ?? null)
     .run()
+  forgetIdleSetting()
   return c.json({ settings: v.value })
 })

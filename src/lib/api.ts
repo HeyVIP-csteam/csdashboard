@@ -1,4 +1,6 @@
 /** Minimal JSON client for the dashboard API. Cookies carry the session. */
+import { IDLE_HEADER } from '../../shared/auth'
+import { idleSeconds } from './activity'
 
 export class ApiError extends Error {
   readonly status: number
@@ -11,7 +13,9 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, { credentials: 'same-origin', ...init, headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) } })
+  const res = await fetch(path, { credentials: 'same-origin', ...init, headers: { 'Content-Type': 'application/json', [IDLE_HEADER]: String(idleSeconds()), ...(init?.headers ?? {}) } })
+  // Signed out on the server (idle time passed, removed or disabled): tell the session to show the sign-in page.
+  if (res.status === 401 && !path.startsWith('/api/auth/')) window.dispatchEvent(new CustomEvent('hv:signed-out'))
   let body: unknown = null
   try {
     body = await res.json()
@@ -25,4 +29,4 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T
 }
 
-export const post = <T,>(path: string, data?: unknown) => api<T>(path, { method: 'POST', body: data === undefined ? undefined : JSON.stringify(data) })
+export const post = <T>(path: string, data?: unknown) => api<T>(path, { method: 'POST', body: data === undefined ? undefined : JSON.stringify(data) })

@@ -6,6 +6,7 @@ import { useSession } from '../../state/session'
 import { FilterBar } from './FilterBar'
 import { FreshnessBadge } from './FreshnessBadge'
 import { SheetCoverageBanner } from './SheetCoverageBanner'
+import { IdleWarning } from './IdleWarning'
 import { TopBarControls } from './TopBar'
 import { ALL_ITEMS, NAV } from './nav'
 import { useData } from '../../state/data'
@@ -146,6 +147,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           )}
         </main>
       </div>
+      <IdleWarning />
     </div>
   )
 }

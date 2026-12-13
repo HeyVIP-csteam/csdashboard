@@ -1,3 +1,5 @@
+import { IDLE_HEADER } from '../../shared/auth'
+import { idleSeconds } from './activity'
 /**
  * Client for /api/sources.
  *
@@ -21,7 +23,8 @@ export class ApiError extends Error {
 }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, { ...init, headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) } })
+  const res = await fetch(path, { ...init, headers: { 'Content-Type': 'application/json', [IDLE_HEADER]: String(idleSeconds()), ...(init?.headers ?? {}) } })
+  if (res.status === 401) window.dispatchEvent(new CustomEvent('hv:signed-out'))
   let body: unknown = null
   try {
     body = await res.json()

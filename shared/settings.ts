@@ -14,6 +14,8 @@ export interface AppSettings {
   autoSyncMinutes: number
   /** Date range the analytics pages open with. */
   defaultRange: DefaultRange
+  /** Minutes without any activity (mouse, keyboard, touch) before a user is signed out. */
+  idleSignOutMinutes: number
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -21,6 +23,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   containmentTarget: 0.5,
   autoSyncMinutes: 60,
   defaultRange: 'last30',
+  idleSignOutMinutes: 60,
 }
 
 export const DEFAULT_RANGE_LABELS: Record<DefaultRange, string> = {
@@ -39,7 +42,16 @@ export const AUTO_SYNC_OPTIONS = [
   { value: 0, label: 'Only when Refresh is pressed' },
 ] as const
 
-export type SettingsErrors = Partial<Record<'frtSec' | 'mrtSec' | 'ahtSec' | 'containmentTarget' | 'autoSyncMinutes' | 'defaultRange', string>>
+export const IDLE_SIGN_OUT_OPTIONS = [
+  { value: 15, label: '15 minutes' },
+  { value: 30, label: '30 minutes' },
+  { value: 60, label: '1 hour' },
+  { value: 120, label: '2 hours' },
+  { value: 240, label: '4 hours' },
+  { value: 480, label: '8 hours' },
+] as const
+
+export type SettingsErrors = Partial<Record<'frtSec' | 'mrtSec' | 'ahtSec' | 'containmentTarget' | 'autoSyncMinutes' | 'defaultRange' | 'idleSignOutMinutes', string>>
 
 const isInt = (v: unknown, min: number, max: number) => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max
 
@@ -53,8 +65,18 @@ export function validateSettings(input: unknown): { ok: true; value: AppSettings
   if (typeof i.containmentTarget !== 'number' || !(i.containmentTarget > 0 && i.containmentTarget < 1)) errors.containmentTarget = 'Enter 1–99%'
   if (!AUTO_SYNC_OPTIONS.some((o) => o.value === i.autoSyncMinutes)) errors.autoSyncMinutes = 'Choose an option'
   if (!i.defaultRange || !(i.defaultRange in DEFAULT_RANGE_LABELS)) errors.defaultRange = 'Choose a range'
+  if (!IDLE_SIGN_OUT_OPTIONS.some((o) => o.value === i.idleSignOutMinutes)) errors.idleSignOutMinutes = 'Choose an option'
   if (Object.keys(errors).length) return { ok: false, errors }
-  return { ok: true, value: { slaTargets: { frtSec: t.frtSec!, mrtSec: t.mrtSec!, ahtSec: t.ahtSec! }, containmentTarget: i.containmentTarget!, autoSyncMinutes: i.autoSyncMinutes!, defaultRange: i.defaultRange! } }
+  return {
+    ok: true,
+    value: {
+      slaTargets: { frtSec: t.frtSec!, mrtSec: t.mrtSec!, ahtSec: t.ahtSec! },
+      containmentTarget: i.containmentTarget!,
+      autoSyncMinutes: i.autoSyncMinutes!,
+      defaultRange: i.defaultRange!,
+      idleSignOutMinutes: i.idleSignOutMinutes!,
+    },
+  }
 }
 
 /** Stored settings merged over the defaults, so a setting added later still has a value. */

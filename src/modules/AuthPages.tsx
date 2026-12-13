@@ -26,7 +26,23 @@ function AuthLayout({ title, subtitle, children }: { title: string; subtitle?: s
   )
 }
 
-function TextField({ label, value, onChange, type = 'text', error, autoComplete, autoFocus }: { label: string; value: string; onChange: (v: string) => void; type?: string; error?: string; autoComplete?: string; autoFocus?: boolean }) {
+function TextField({
+  label,
+  value,
+  onChange,
+  type = 'text',
+  error,
+  autoComplete,
+  autoFocus,
+}: {
+  label: string
+  value: string
+  onChange: (v: string) => void
+  type?: string
+  error?: string
+  autoComplete?: string
+  autoFocus?: boolean
+}) {
   const [show, setShow] = useState(false)
   const isPw = type === 'password'
   return (
@@ -43,7 +59,12 @@ function TextField({ label, value, onChange, type = 'text', error, autoComplete,
           spellCheck={false}
         />
         {isPw && (
-          <button type="button" onClick={() => setShow(!show)} className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-ink-3 hover:text-ink" aria-label={show ? 'Hide password' : 'Show password'}>
+          <button
+            type="button"
+            onClick={() => setShow(!show)}
+            className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-ink-3 hover:text-ink"
+            aria-label={show ? 'Hide password' : 'Show password'}
+          >
             {show ? <EyeOff size={15} /> : <Eye size={15} />}
           </button>
         )}
@@ -55,7 +76,11 @@ function TextField({ label, value, onChange, type = 'text', error, autoComplete,
 
 function SubmitButton({ busy, children }: { busy: boolean; children: ReactNode }) {
   return (
-    <button type="submit" disabled={busy} className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-accent text-[13px] font-semibold text-white shadow-sm hover:bg-accent-strong disabled:opacity-60">
+    <button
+      type="submit"
+      disabled={busy}
+      className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-accent text-[13px] font-semibold text-white shadow-sm hover:bg-accent-strong disabled:opacity-60"
+    >
       {busy && <Loader2 size={15} className="animate-spin" />}
       {children}
     </button>
@@ -111,7 +136,7 @@ export function SetupPage() {
 }
 
 export function LoginPage() {
-  const { refresh } = useSession()
+  const { refresh, signedOutReason } = useSession()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -143,6 +168,11 @@ export function LoginPage() {
   return (
     <AuthLayout title="Sign in">
       <form onSubmit={submit} className="space-y-4">
+        {signedOutReason && (
+          <div role="status" className="rounded-lg border border-warn/30 bg-warn-soft px-3.5 py-2.5 text-[12px] text-warn">
+            {signedOutReason}
+          </div>
+        )}
         <TextField label="Email" type="email" value={email} onChange={setEmail} autoComplete="email" autoFocus />
         <TextField label="Password" type="password" value={password} onChange={setPassword} autoComplete="current-password" />
         <div className="-mt-1 text-right">
@@ -155,7 +185,8 @@ export function LoginPage() {
             <p className="font-semibold text-ink">Reset your password</p>
             {owners && owners.length > 0 && (
               <p className="mt-1.5">
-                Contact {owners.length === 1 ? 'the Owner' : 'an Owner'}: <span className="font-semibold text-ink">{owners.length > 1 ? `${owners.slice(0, -1).join(', ')} or ${owners[owners.length - 1]}` : owners[0]}</span>
+                Contact {owners.length === 1 ? 'the Owner' : 'an Owner'}:{' '}
+                <span className="font-semibold text-ink">{owners.length > 1 ? `${owners.slice(0, -1).join(', ')} or ${owners[owners.length - 1]}` : owners[0]}</span>
               </p>
             )}
             <ol className="mt-1.5 list-decimal space-y-1 pl-4">

@@ -19,7 +19,15 @@ export interface AuthState {
   /** True only while no user exists yet — the first Owner must be created. */
   setupRequired: boolean
   user: PublicUser | null
+  /** Minutes without activity before the user is signed out (Settings). */
+  idleMinutes?: number
 }
+
+/**
+ * Sent by the dashboard with every API call: seconds since the person last used the mouse,
+ * keyboard or touch screen. Background refreshes therefore don't keep an idle session alive.
+ */
+export const IDLE_HEADER = 'x-hv-idle'
 
 export const PASSWORD_MIN = 10
 export const INVITE_DAYS = 7
