@@ -80,6 +80,9 @@ interface SkillUnit extends IcxUnitView {
   missing?: string[]
   /** Whole-week attempts of the group being loaded */
   wholeTries?: number
+  /** ICX too slow: rounds paused so far, and when to try again */
+  rounds?: number
+  retryAt?: string
   /** Groups whose week had to be loaded day by day (times are averages of days) */
   approx?: string[]
 }
@@ -120,8 +123,12 @@ export interface Runtime {
   lastCronAt: string | null
 }
 
-const DAYS_IN_PARALLEL = 3
+const DAYS_IN_PARALLEL = 2 // gentle on ICX: each day can take it 20–30 s
 const WHOLE_TRIES = 3
+const DAY_TRIES = 4
+const DAY_WAITS = [0, 5000, 15000, 30000] // before the 1st, 2nd, 3rd, 4th try of a day
+const PAUSE_MS = 10 * 60_000 // ICX still too slow: wait this long, then try again
+const PAUSE_ROUNDS = 3
 const LEASE_MS = 3 * 60 * 1000
 const PREVIEW_LIMIT = 2000
 const nowIso = () => new Date().toISOString()
@@ -159,7 +166,7 @@ function toView(row: JobRow, withPreview = false): IcxJobView {
     dryRun: row.dry_run === 1,
     status: row.status,
     label: row.label,
-    units: st.units.map((u) => ({ key: u.key, label: u.label, state: u.state, text: u.text, failedBrands: (u as DailyUnit).failedBrands })),
+    units: st.units.map((u) => ({ key: u.key, label: u.label, state: u.state, text: u.text, failedBrands: (u as DailyUnit).failedBrands, retryAt: (u as SkillUnit).retryAt })),
     message: row.message,
     preview: withPreview ? st.preview : undefined,
     createdAt: row.created_at,
@@ -652,13 +659,15 @@ async function runSkillUnit(env: Env, cfg: IcxConfig, st: JobState, u: SkillUnit
       if ((u.wholeTries ?? 0) > 0) await sleep(5000)
       const load = async (force: boolean) => slim(await fetchLeaderboard(gcfg, await getToken(env, cfg, force), ymd(u.y, u.m, span.start), ymd(u.y, u.m, span.end)))
       try {
-        u.agents = await load(false)
+        try {
+          u.agents = await load(false)
+        } catch (e) {
+          if (!(e instanceof IcxError && e.kind === 'auth')) throw e
+          u.agents = await load(true) // token refreshed; a timeout here is handled below like any other
+        }
         u.phase = 'write'
       } catch (e) {
-        if (e instanceof IcxError && e.kind === 'auth') {
-          u.agents = await load(true)
-          u.phase = 'write'
-        } else if (e instanceof IcxError && e.kind === 'timeout') {
+        if (e instanceof IcxError && e.kind === 'timeout') {
           u.wholeTries = (u.wholeTries ?? 0) + 1
           u.state = 'running'
           if (u.wholeTries < WHOLE_TRIES) {
@@ -679,7 +688,8 @@ async function runSkillUnit(env: Env, cfg: IcxConfig, st: JobState, u: SkillUnit
 
   if (u.phase === 'days' && !calledIcx) {
     const batch = u.pendingDays.slice(0, DAYS_IN_PARALLEL)
-    if (batch.some((d) => (u.tries[d] ?? 0) > 0)) await sleep(5000)
+    const wait = Math.max(...batch.map((d) => DAY_WAITS[u.tries[d] ?? 0] ?? 30000))
+    if (wait) await sleep(wait)
     const run = async (force: boolean) => {
       const tk = await getToken(env, cfg, force)
       return Promise.allSettled(batch.map((d) => fetchLeaderboard(gcfg, tk, ymd(u.y, u.m, d), ymd(u.y, u.m, d))))
@@ -692,11 +702,20 @@ async function runSkillUnit(env: Env, cfg: IcxConfig, st: JobState, u: SkillUnit
       if (r.status === 'fulfilled') {
         u.agents.push(...slim(r.value))
         u.pendingDays = u.pendingDays.filter((x) => x !== d)
-      } else if (r.reason instanceof IcxError && r.reason.kind === 'timeout') {
+      } else if (r.reason instanceof IcxError && (r.reason.kind === 'timeout' || r.reason.kind === 'busy')) {
         u.tries[d] = (u.tries[d] ?? 0) + 1
-        if (u.tries[d] >= 3) {
-          u.state = 'failed'
-          u.text = `${prefix}Day ${d}: ICX timed out 3× (over 30 s each) — Retry later`
+        if (u.tries[d] >= DAY_TRIES) {
+          // ICX is overloaded right now: pause this week and try again later instead of failing.
+          u.rounds = (u.rounds ?? 0) + 1
+          if (u.rounds >= PAUSE_ROUNDS) {
+            u.state = 'failed'
+            u.text = `${prefix}Day ${d}: ICX kept timing out (over 30 s, ${PAUSE_ROUNDS} rounds) — Retry later`
+            return
+          }
+          u.tries = {}
+          u.retryAt = new Date(Date.now() + PAUSE_MS).toISOString()
+          u.state = 'waiting'
+          u.text = `${prefix}ICX is busy (Day ${d} timed out ${DAY_TRIES}×) — trying again at ${new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(Date.parse(u.retryAt)))} (round ${u.rounds + 1} of ${PAUSE_ROUNDS})`
           return
         }
       } else throw r.reason
@@ -789,8 +808,15 @@ export async function stepJob(env: Env, id: string): Promise<IcxJobView | null> 
   let status: IcxJobStatus = 'running'
   let message: string | null = row.message
 
-  const unit = st.units.find((u) => u.state === 'waiting' || u.state === 'running')
+  const pending = st.units.filter((u) => u.state === 'waiting' || u.state === 'running')
+  const unit = pending.find((u) => !(u as SkillUnit).retryAt || Date.parse((u as SkillUnit).retryAt!) <= Date.now())
+  if (!unit && pending.length) {
+    // Every unit left is paused until ICX has had a rest; nothing to do on this call.
+    await env.DB.prepare('UPDATE icx_jobs SET lease_until = NULL WHERE id = ?').bind(id).run()
+    return getJob(env, id, true)
+  }
   if (unit) {
+    delete (unit as SkillUnit).retryAt
     unit.state = 'running'
     try {
       const missing = missingForJob(cfg, row.kind)
@@ -827,6 +853,17 @@ export async function stepJob(env: Env, id: string): Promise<IcxJobView | null> 
     .bind(JSON.stringify(st), status, message, t, status === 'running' ? null : t, id)
     .run()
   return getJob(env, id, true)
+}
+
+/** Running jobs that have something to do now (not only weeks paused until ICX has had a rest). */
+export async function readyJobs(env: Env): Promise<number> {
+  const { results } = await env.DB.prepare("SELECT state_json FROM icx_jobs WHERE status = 'running'").all<{ state_json: string }>()
+  const now = Date.now()
+  return results.filter((r) => {
+    const st = JSON.parse(r.state_json) as JobState
+    const pending = st.units.filter((u) => u.state === 'waiting' || u.state === 'running')
+    return !pending.length || pending.some((u) => !(u as SkillUnit).retryAt || Date.parse((u as SkillUnit).retryAt!) <= now)
+  }).length
 }
 
 export async function cancelJob(env: Env, id: string): Promise<void> {

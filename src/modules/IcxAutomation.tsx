@@ -201,7 +201,12 @@ export function IcxAutomationPage() {
           if (!alive) break
           setJob(cur)
           const now = JSON.stringify(cur.units)
-          if (now === before && status === 'running') await new Promise((r) => setTimeout(r, 3000)) // another request holds the step
+          if (now === before && status === 'running') {
+            // Nothing changed: another request holds the step, or every week left is paused until ICX has had a rest.
+            const next = Math.min(...cur.units.filter((u) => u.retryAt).map((u) => Date.parse(u.retryAt!)))
+            const paused = cur.units.every((u) => u.state !== 'running') && Number.isFinite(next)
+            await new Promise((r) => setTimeout(r, paused ? Math.min(60_000, Math.max(3000, next - Date.now())) : 3000))
+          }
           before = now
         } catch (e) {
           if (alive) setRunError(errText(e))

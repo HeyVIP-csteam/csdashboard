@@ -172,6 +172,8 @@ export interface IcxUnitView {
   text: string
   /** Daily chat report: brands that failed, so Retry can redo only those */
   failedBrands?: string[]
+  /** Paused because ICX was too slow: tried again at this time */
+  retryAt?: string
 }
 
 /** Test runs (no write) keep what would be written next to what the sheet has now. */
