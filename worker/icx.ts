@@ -177,7 +177,8 @@ icx.post('/jobs', async (c) => {
     } else if (b.mode === 'date') {
       const t = parseYmd(String(b.date ?? ''))
       if (!t) return c.json({ error: 'invalid', message: 'Choose a date.' }, 400)
-      if (ymdNum(t.y, t.m, t.d) > todayNum) return c.json({ error: 'invalid', message: 'That date is in the future.' }, 400)
+      // Today is not finished: its numbers would be incomplete and nothing would correct them later.
+      if (ymdNum(t.y, t.m, t.d) >= todayNum) return c.json({ error: 'invalid', message: 'Today isn’t finished yet, so its numbers would be incomplete. Choose yesterday or an earlier day.' }, 400)
       job.dates = [ymd(t.y, t.m, t.d)]
       job.label = `${MONTH_ABBR[t.m - 1]} ${t.d}, ${t.y}`
     } else {
@@ -186,7 +187,8 @@ icx.post('/jobs', async (c) => {
       const y = +m[1]
       const mo = +m[2]
       if (ymdNum(y, mo, 1) > todayNum) return c.json({ error: 'invalid', message: `${MONTH_FULL[mo - 1]} has not started yet.` }, 400)
-      const last = y === now.y && mo === now.m ? now.d : daysInMonth(y, mo) // current month → up to today
+      const last = y === now.y && mo === now.m ? now.d - 1 : daysInMonth(y, mo) // current month → up to yesterday (today isn't finished)
+      if (last < 1) return c.json({ error: 'invalid', message: 'No day of this month has finished yet.' }, 400)
       job.dates = Array.from({ length: last }, (_, i) => ymd(y, mo, i + 1))
       job.label = `${MONTH_FULL[mo - 1]} ${y}`
     }

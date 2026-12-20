@@ -80,7 +80,8 @@ const UNIT_ICON: Record<IcxUnitView['state'], React.ReactNode> = {
 const hourLabel = (h: number) => `${String(h).padStart(2, '0')}:00`
 const thisMonth = () => {
   const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
-  return { month: p.slice(0, 7), today: p }
+  const y = new Date(Date.UTC(+p.slice(0, 4), +p.slice(5, 7) - 1, +p.slice(8, 10) - 1)).toISOString().slice(0, 10)
+  return { month: p.slice(0, 7), today: p, yesterday: y }
 }
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong')
 
@@ -860,9 +861,9 @@ function RunDialog({
   onClose: () => void
   onStart: (b: Record<string, unknown>) => Promise<void>
 }) {
-  const { month, today } = thisMonth()
+  const { month, yesterday } = thisMonth()
   const [mode, setMode] = useState<'date' | 'month'>(kind === 'skill' ? 'month' : initialMode)
-  const [date, setDate] = useState(today)
+  const [date, setDate] = useState(yesterday)
   const [m, setM] = useState(month)
   const [dryRun, setDryRun] = useState(initialDry)
   const [target, setTarget] = useState<IcxSkillTarget>('both')
@@ -908,10 +909,10 @@ function RunDialog({
         )}
         {kind === 'daily' && mode === 'date' ? (
           <Field label="Date">
-            <input type="date" className={inputClass} value={date} max={today} onChange={(e) => setDate(e.target.value)} />
+            <input type="date" className={inputClass} value={date} max={yesterday} onChange={(e) => setDate(e.target.value)} />
           </Field>
         ) : (
-          <Field label="Month" hint={kind === 'daily' ? 'The current month runs up to today. Days run one at a time.' : 'Weeks: 1-7 / 8-14 / 15-21 / 22-end. Weeks not started yet are skipped.'}>
+          <Field label="Month" hint={kind === 'daily' ? 'The current month runs up to yesterday — today isn’t finished yet. Days run one at a time.' : 'Weeks: 1-7 / 8-14 / 15-21 / 22-end. Weeks not started yet are skipped.'}>
             <input type="month" className={inputClass} value={m} max={month} onChange={(e) => setM(e.target.value)} />
           </Field>
         )}
