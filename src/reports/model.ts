@@ -174,10 +174,42 @@ export function reportFileName(kind: ReportKind, r: DateRange, team: TeamKey): s
 }
 
 /** Agent names in the Mistake report are short ("Manish"); the Skill report has "Manish (Nisha)". */
-function sameAgent(skillName: string, mistakeName: string): boolean {
-  const a = skillName.trim().toLowerCase()
-  const b = mistakeName.trim().toLowerCase()
-  return !!b && (a === b || a.startsWith(`${b} `) || a.startsWith(`${b}(`))
+/**
+ * Links a name in the Mistake report (often the full name, e.g. "Ajay Krishnan", "MITTANA SIVARAM",
+ * "Sivan Arun") to an agent of the Skill report ("Ayush (Ajay)", "Mittana Siva (Lavanya)",
+ * "Arun Sivan (Darshana)"). Case, spaces and word order are ignored and the nickname in brackets
+ * counts. The strongest match wins; an agent of the same team is preferred; a tie between two
+ * different agents links to nobody rather than to the wrong person.
+ */
+const words = (s: string): string[] => s.toLowerCase().match(/[a-z0-9]+/g) ?? []
+function nameScore(skillName: string, mistakeName: string): number {
+  const m = words(mistakeName)
+  if (!m.length) return 0
+  const mJoined = m.join('')
+  const br = skillName.match(/^(.*?)\s*\((.*?)\)\s*$/)
+  const main = words(br ? br[1] : skillName)
+  const nick = br ? words(br[2]) : []
+  if (main.join('') === mJoined || nick.join('') === mJoined) return 5 // same name
+  if (main.length && main.every((w) => w.length >= 3 && mJoined.includes(w))) return 4 // "Mittana Siva" in "MITTANA SIVARAM"
+  if (nick.length && nick.every((w) => m.includes(w))) return 3 // "(Ajay)" in "Ajay Krishnan"
+  const sJoined = [...main, ...nick].join('')
+  if (m.every((w) => w.length >= 3 && sJoined.includes(w))) return 2 // "David" in "David (David Paul)"
+  return 0
+}
+function matchAgent<T extends { agentName: string; team: string }>(agents: T[], mistakeName: string, team?: string): T | null {
+  let best: T | null = null
+  let bestScore = 0
+  let tie = false
+  for (const a of agents) {
+    const sc = nameScore(a.agentName, mistakeName) * 2 + (team && a.team === team ? 1 : 0)
+    if (sc <= 1) continue
+    if (sc > bestScore) {
+      best = a
+      bestScore = sc
+      tie = false
+    } else if (sc === bestScore && best && (best.agentName !== a.agentName || best.team !== a.team)) tie = true
+  }
+  return tie ? null : best
 }
 
 const statusCell = (s: ReturnType<typeof slaStatus>) =>
@@ -375,7 +407,7 @@ function buildTeam(input: ReportInput, team: TeamKey, prev: DateRange, prevLabel
     for (const a of list) {
       const key = `${a.team}|${a.agentId}`
       const aw = weeks.filter((w) => w.agentId === a.agentId && w.team === a.team).sort((x, y) => x.weekStart.localeCompare(y.weekStart))
-      const am = mistakes.filter((m) => sameAgent(a.agentName, m.agentName)).sort((x, y) => y.date.localeCompare(x.date))
+      const am = mistakes.filter((m) => matchAgent(list, m.agentName, m.team) === a).sort((x, y) => y.date.localeCompare(x.date))
       agents[key] = {
         key,
         id: a.agentId,
@@ -444,19 +476,20 @@ function buildTeam(input: ReportInput, team: TeamKey, prev: DateRange, prevLabel
 
     // Agents that appear only in the Mistake report still get a detail panel with their findings.
     for (const [name] of byAgent) {
-      const match = skillAgents.find((a) => sameAgent(a.agentName, name))
+      const team = m.find((r) => r.agentName === name)?.team
+      const match = matchAgent(skillAgents, name, team)
       const key = match ? `${match.team}|${match.agentId}` : `qa|${name}`
       if (!agents[key]) {
-        const am = m.filter((r) => (match ? sameAgent(match.agentName, r.agentName) : r.agentName === name))
+        const am = m.filter((r) => (match ? matchAgent(skillAgents, r.agentName, r.team) === match : r.agentName === name))
         agents[key] = { key, id: match?.agentId ?? '–', name: match?.agentName ?? name, team: match?.team ?? (am[0]?.team ?? ''), status: match ? statusCell(slaStatus(match)) : { t: '', c: '' }, tiles: [{ label: 'QA findings', value: String(am.length), deltas: [], note: 'In this period' }], weeks: { id: `w-${key}`, cols: [], rows: [] }, mistakes: mistakeTable(`m-${key}`, am, 'QA findings', false) }
       }
     }
-    const agentKey = (name: string) => {
-      const match = skillAgents.find((a) => sameAgent(a.agentName, name))
+    const agentKey = (name: string, team?: string) => {
+      const match = matchAgent(skillAgents, name, team)
       return match ? `${match.team}|${match.agentId}` : `qa|${name}`
     }
     const log = mistakeTable('findings', m, 'Findings log', true)
-    log.rows.forEach((r, i) => (r.agent = agentKey(m[i].agentName)))
+    log.rows.forEach((r, i) => (r.agent = agentKey(m[i].agentName, m[i].team)))
     out.push({
       id: 'qa',
       title: SECTION_LABEL.qa,
