@@ -87,7 +87,7 @@ the dashboard re-reads them after every run. Only Owners can open the page, run 
 | Report | Read from ICX | Written to |
 |---|---|---|
 | Daily chat report | `conversations/overview` per brand bot, per day | month tab → "Day -N" row → each brand's Agent and Bot column |
-| Skill report | `agents/performance/leaderboard` per week (1-7 / 8-14 / 15-21 / 22-end), each ICX team on its own | the sheet chosen for that team (Internal or Outsource, e.g. CX → Internal, India → Outsource) → month tab → Week block (D / J / P / V), rows 3–40, matched by agent name |
+| Skill report | `agents/performance/leaderboard` per week (1-7 / 8-14 / 15-21 / 22-end), every listed ICX team read on its own | each Skill report (Internal, Outsource) fills the agents of its own list, matched by name whichever team they are in → month tab → Week block (D / J / P / V), rows 3–40 |
 
 Same rules as the scripts: whole week first, day by day when ICX times out (3 tries per day); time
 columns written as text "Xm Ys"; CSAT as set in the page (default as the sheets: 3.7 → 3.70%);

@@ -27,6 +27,7 @@ import {
   icxConfigWithDefaults,
   lastDataRow,
   missingForJob,
+  norm,
   numToCol,
   parseYmd,
   secToText,
@@ -258,15 +259,22 @@ const parseWeekKey = (s: string | null) => {
   return y && m && w ? { y, m, w } : null
 }
 
-/** Sheet groups the Skill report needs: one per "Writes to" choice of the ICX teams. */
-const skillGroups = (cfg: IcxConfig) => [...new Set(cfg.teams.map((t) => t.sheet))]
+/**
+ * Skill report sheets the team keeps (Internal, Outsource, …), from Data Sources of any year:
+ * a new year needs the same ones before anything is written for it.
+ */
+async function skillGroups(env: Env): Promise<string[]> {
+  const { results } = await env.DB.prepare("SELECT DISTINCT team FROM data_sources WHERE enabled = 1 AND kind = 'skill_report'").all<{ team: string }>()
+  const teams = results.map((r) => r.team)
+  return teams.includes('all') ? ['all'] : teams
+}
 
 /** Is every Google Sheet needed to write this year connected (enabled, right year) in Data Sources? */
-async function sheetsConnected(env: Env, cfg: IcxConfig, kind: IcxJobKind, year: number): Promise<boolean> {
+async function sheetsConnected(env: Env, _cfg: IcxConfig, kind: IcxJobKind, year: number): Promise<boolean> {
   const targets = await targetsFor(env, kind, year)
   if (kind === 'daily') return targets.length > 0
   const have = new Set(targets.map((t) => t.team))
-  return have.has('all') || skillGroups(cfg).every((g) => have.has(g))
+  return targets.length > 0 && (have.has('all') || (await skillGroups(env)).every((g) => have.has(g)))
 }
 
 /**
@@ -371,7 +379,7 @@ export async function sheetCoverage(env: Env, at = new Date()): Promise<SheetCov
     if (daily && !(await targetsFor(env, 'daily', year)).length) out.items.push({ year, level, kind: 'chat_report', team: 'all' })
     if (skill) {
       const have = new Set((await targetsFor(env, 'skill', year)).map((t) => t.team))
-      if (!have.has('all')) for (const g of skillGroups(cfg)) if (!have.has(g)) out.items.push({ year, level, kind: 'skill_report', team: g })
+      if (!have.has('all')) for (const g of await skillGroups(env)) if (!have.has(g)) out.items.push({ year, level, kind: 'skill_report', team: g as 'internal' | 'outsource' })
     }
   }
   return out
@@ -592,10 +600,7 @@ async function writeSheetWeek(env: Env, cfg: IcxConfig, st: JobState, sw: SheetW
   return res
 }
 
-const GROUP_LABEL: Record<string, string> = { internal: 'Internal', outsource: 'Outsource', all: 'All teams' }
-
-/** ICX teams whose numbers go to a sheet of this team (as set in the page: team → Internal / Outsource). */
-const teamsForGroup = (cfg: IcxConfig, group: string) => (group === 'all' ? cfg.teams : cfg.teams.filter((t) => t.sheet === group))
+const SHEET_LABEL: Record<string, string> = { internal: 'Internal', outsource: 'Outsource', all: 'All teams' }
 
 async function runSkillUnit(env: Env, cfg: IcxConfig, st: JobState, u: SkillUnit, dryRun: boolean, trigger: 'auto' | 'manual'): Promise<void> {
   const today = taipeiNow()
@@ -616,13 +621,6 @@ async function runSkillUnit(env: Env, cfg: IcxConfig, st: JobState, u: SkillUnit
       u.text = `${u.y} Google Sheet not connected — add the ${u.y} Skill report(s) in Data Sources. Nothing was written.`
       return
     }
-    const groups = [...new Set(targets.map((t) => (t.team === 'internal' || t.team === 'outsource' ? t.team : 'all')))]
-    const empty = groups.filter((g) => !teamsForGroup(cfg, g).length)
-    if (empty.length) {
-      u.state = 'failed'
-      u.text = `No ICX team is set to write to ${empty.map((g) => GROUP_LABEL[g]).join(' / ')} — choose it in Settings → ICX teams`
-      return
-    }
     if (trigger === 'manual' && !u.force) {
       const sheets = await Promise.all(targets.map((t) => readSheetWeek(env, t, u.m, u.w)))
       if (sheets.every((sw) => weekIsFilled(sw, u.y, u.m, span, r.end, today))) {
@@ -631,8 +629,11 @@ async function runSkillUnit(env: Env, cfg: IcxConfig, st: JobState, u: SkillUnit
         return
       }
     }
-    u.groups = groups
-    u.missing = (st.skillTarget ?? 'both') === 'both' && !groups.includes('all') ? skillGroups(cfg).filter((g) => !groups.includes(g)) : []
+    // Every ICX team is read on its own (one request per team keeps each under ICX's 30 s limit);
+    // then each sheet fills the agents of its own list, matched by name, whichever team they are in.
+    u.groups = cfg.teams.map((t) => t.id)
+    const have = new Set(targets.map((t) => t.team))
+    u.missing = (st.skillTarget ?? 'both') === 'both' && !have.has('all') ? (await skillGroups(env)).filter((g) => !have.has(g)) : []
     u.gi = 0
     u.agentsBy = {}
     u.phase = 'whole'
@@ -641,8 +642,9 @@ async function runSkillUnit(env: Env, cfg: IcxConfig, st: JobState, u: SkillUnit
   const span = u.span!
   const allDays = () => Array.from({ length: span.end - span.start + 1 }, (_, i) => span.start + i)
   const group = u.groups[u.gi ?? 0]
-  const gcfg: IcxConfig = { ...cfg, teams: teamsForGroup(cfg, group) }
-  const prefix = u.groups.length > 1 ? `${GROUP_LABEL[group]}: ` : ''
+  const teamName = (id: string) => cfg.teams.find((t) => t.id === id)?.name ?? 'Team'
+  const gcfg: IcxConfig = { ...cfg, teams: cfg.teams.filter((t) => t.id === group) }
+  const prefix = u.groups.length > 1 ? `${teamName(group)} team: ` : ''
   let calledIcx = false
 
   if (u.phase === 'whole') {
@@ -738,50 +740,57 @@ async function runSkillUnit(env: Env, cfg: IcxConfig, st: JobState, u: SkillUnit
       u.phase = 'whole'
       u.wholeTries = 0
       u.state = 'running'
-      u.text = `${GROUP_LABEL[group]} loaded · loading ${GROUP_LABEL[u.groups[u.gi]]}…`
+      u.text = `${teamName(group)} team loaded · loading ${teamName(u.groups[u.gi])} team…`
       return
     }
 
     const targets = await targetsFor(env, 'skill', u.y, st.skillTarget)
     const parts: string[] = []
     let warn = false
-    for (const g of u.groups) {
-      const map = buildApiMap(u.agentsBy![g] ?? [])
-      const used = new Set<string>()
-      for (const src of targets.filter((t) => (t.team === 'internal' || t.team === 'outsource' ? t.team : 'all') === g)) {
-        const sw = await readSheetWeek(env, src, u.m, u.w)
-        const r = await writeSheetWeek(env, cfg, st, sw, u, dryRun, map)
-        r.used.forEach((k) => used.add(k))
-        const p = [`matched ${r.matched}/${r.rowCount}`]
-        if (r.zeroRows.length) p.push(`0-filled: ${shortList(r.zeroRows)}`)
-        if (r.ambiguous.length) {
-          p.push(`⚠️ same name in ICX: ${shortList(r.ambiguous)}`)
-          warn = true
-        }
-        parts.push(`${teamLabel(src)}: ${p.join(' · ')}`)
+    const all = u.groups.flatMap((g) => u.agentsBy![g] ?? [])
+    const map = buildApiMap(all)
+    // The same name in two ICX teams would add their numbers together: say so.
+    const seen = new Map<string, string>()
+    const twice = new Set<string>()
+    for (const g of u.groups)
+      for (const k of new Set((u.agentsBy![g] ?? []).map((a) => norm(a.agent_name)))) {
+        if (seen.has(k) && seen.get(k) !== g) twice.add(map.byName.get(k)?.name ?? k)
+        seen.set(k, g)
       }
-      const unused = [...map.byName.entries()].filter(([k, s]) => !used.has(k) && s.total > 0).map(([, s]) => s.name)
-      if (unused.length) {
-        parts.push(
-          `⚠️ in ICX ${teamsForGroup(cfg, g)
-            .map((t) => t.name)
-            .join(' + ')} but not in the ${GROUP_LABEL[g]} sheet: ${shortList(unused)}`,
-        )
+    const used = new Set<string>()
+    for (const src of targets) {
+      const sw = await readSheetWeek(env, src, u.m, u.w)
+      const r = await writeSheetWeek(env, cfg, st, sw, u, dryRun, map)
+      r.used.forEach((k) => used.add(k))
+      const p = [`matched ${r.matched}/${r.rowCount}`]
+      if (r.zeroRows.length) p.push(`0-filled: ${shortList(r.zeroRows)}`)
+      if (r.ambiguous.length) {
+        p.push(`⚠️ same name in ICX: ${shortList(r.ambiguous)}`)
         warn = true
       }
-      if (!map.csatKey && (u.agentsBy![g] ?? []).length) {
-        parts.push(`⚠️ CSAT not found (${GROUP_LABEL[g]})`)
-        warn = true
-      }
+      parts.push(`${teamLabel(src)}: ${p.join(' · ')}`)
+    }
+    if (twice.size) {
+      parts.push(`⚠️ in two ICX teams (numbers added together): ${shortList([...twice])}`)
+      warn = true
+    }
+    const unused = [...map.byName.entries()].filter(([k, s]) => !used.has(k) && s.total > 0).map(([, s]) => s.name)
+    if (unused.length) {
+      parts.push(`⚠️ in ICX but not in any sheet: ${shortList(unused)}`)
+      warn = true
+    }
+    if (!map.csatKey && all.length) {
+      parts.push('⚠️ CSAT not found')
+      warn = true
     }
     if (u.approx?.length) {
       parts.push(
-        `⚠️ ${u.approx.map((g) => GROUP_LABEL[g]).join(' / ')}: ICX was too slow for the whole week, so FRT / MRT / AHT are averages of single days — run this week again later for ICX’s exact weekly figures`,
+        `⚠️ ${u.approx.map((g) => teamName(g)).join(' / ')} team: ICX was too slow for the whole week, so FRT / MRT / AHT are averages of single days — run this week again later for ICX’s exact weekly figures`,
       )
       warn = true
     }
     if (u.missing?.length) {
-      parts.push(`⚠️ ${u.missing.map((g) => GROUP_LABEL[g]).join(' / ')} ${u.y} Google Sheet not connected — not written`)
+      parts.push(`⚠️ ${u.missing.map((g) => SHEET_LABEL[g] ?? g).join(' / ')} ${u.y} Skill report not connected — not written`)
       warn = true
     }
     u.agentsBy = {} // no longer needed; keeps the stored run small

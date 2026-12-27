@@ -152,7 +152,7 @@ function writesTo(st: IcxStatus, kind: IcxJobKind, year: number): { names: strin
     return { names, missing: names.length ? [] : [`${year} Daily chat report`] }
   }
   const sheets = st.targets.filter((t) => t.kind === 'skill_report' && t.year === year)
-  const groups = [...new Set(st.config.teams.map((t) => t.sheet))]
+  const groups = [...new Set(st.targets.filter((t) => t.kind === 'skill_report').map((t) => t.team))] // the sheets the team keeps (any year)
   const missing = sheets.some((s) => s.team === 'all') ? [] : groups.filter((g) => !sheets.some((s) => s.team === g)).map((g) => `${year} ${g === 'internal' ? 'Internal' : 'Outsource'} Skill report`)
   return { names: sheets.map((s) => s.name), missing }
 }
@@ -299,7 +299,7 @@ export function IcxAutomationPage() {
           ? `${cfg.brands.length} brands · ${cfg.brands.map((b) => b.name).join(', ')}`
           : 'No brands yet'
         : cfg.teams.length
-          ? cfg.teams.map((t) => `${t.name} → ${t.sheet === 'internal' ? 'Internal' : 'Outsource'}`).join(' · ')
+          ? `${cfg.teams.map((t) => t.name).join(', ')} · matched by agent name`
           : 'No teams yet',
     ],
     [
@@ -912,7 +912,12 @@ function RunDialog({
             <input type="date" className={inputClass} value={date} max={yesterday} onChange={(e) => setDate(e.target.value)} />
           </Field>
         ) : (
-          <Field label="Month" hint={kind === 'daily' ? 'The current month runs up to yesterday — today isn’t finished yet. Days run one at a time.' : 'Weeks: 1-7 / 8-14 / 15-21 / 22-end. Weeks not started yet are skipped.'}>
+          <Field
+            label="Month"
+            hint={
+              kind === 'daily' ? 'The current month runs up to yesterday — today isn’t finished yet. Days run one at a time.' : 'Weeks: 1-7 / 8-14 / 15-21 / 22-end. Weeks not started yet are skipped.'
+            }
+          >
             <input type="month" className={inputClass} value={m} max={month} onChange={(e) => setM(e.target.value)} />
           </Field>
         )}
@@ -1152,14 +1157,13 @@ function SettingsModal({ st, onChange, onClose }: { st: IcxStatus; onChange: (s:
         <div>
           <h4 className="mb-1 text-xs font-semibold text-ink">ICX teams — Skill report</h4>
           <p className="mb-2 text-[11px] text-ink-3">
-            Each team is read on its own and written only to the sheet chosen here (like the separate Weekly scripts). Inside a sheet, agents are matched by name.
+            Every team listed here is read (one at a time). Each Skill report then fills the agents in its own list (column B), matched by name — whichever ICX team they are in.
           </p>
           <table className="w-full">
             <thead>
               <tr className="border-b border-line">
                 <th className={th}>Team name</th>
                 <th className={th}>ICX team ID</th>
-                <th className={th}>Writes to</th>
                 <th className={th} />
               </tr>
             </thead>
@@ -1184,22 +1188,6 @@ function SettingsModal({ st, onChange, onClose }: { st: IcxStatus; onChange: (s:
                         ),
                       'font-mono text-xs',
                     )}
-                  </td>
-                  <td className="w-32 p-1">
-                    <select
-                      className={clsx(inputClass, 'h-8')}
-                      aria-label={`Sheet for ${t.name}`}
-                      value={t.sheet}
-                      onChange={(e) =>
-                        set(
-                          'teams',
-                          draft.teams.map((x, j) => (j === i ? { ...x, sheet: e.target.value as 'internal' | 'outsource' } : x)),
-                        )
-                      }
-                    >
-                      <option value="internal">Internal</option>
-                      <option value="outsource">Outsource</option>
-                    </select>
                   </td>
                   <td className="w-10 p-1 text-center">
                     <button
