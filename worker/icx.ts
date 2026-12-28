@@ -26,19 +26,39 @@ import { requirePermission } from './auth'
 import { safeEqual } from './crypto'
 import type { AppEnv, Env } from './env'
 import { IcxError, getToken, loginSummary, putSetting, removeLogin, saveLogin, signIn } from './icxClient'
-import { activeJob, cancelJob, createJob, getJob, jobHistory, loadConfig, loadRuntime, readyJobs, startAutoRunIfDue, sheetCoverage, stepJob, trimHistory, type NewJob } from './icxJobs'
+import {
+  activeJob,
+  cancelJob,
+  createJob,
+  dayUnits,
+  getJob,
+  jobHistory,
+  loadConfig,
+  loadRuntime,
+  readyJobs,
+  startAutoRunIfDue,
+  sheetCoverage,
+  stepJob,
+  trimHistory,
+  weekCheckUnits,
+  yearLayout,
+  type NewJob,
+} from './icxJobs'
 
 const allowLocal = (env: Env) => env.APP_ENV === 'development'
 
 async function status(env: Env): Promise<IcxStatus> {
   const cfg = await loadConfig(env)
   const rt = await loadRuntime(env)
-  const { results } = await env.DB.prepare("SELECT id, name, kind, team, year FROM data_sources WHERE enabled = 1 AND kind IN ('chat_report', 'skill_report') ORDER BY kind, year DESC, team").all<{
+  const { results } = await env.DB.prepare(
+    "SELECT s.id, s.name, s.kind, s.team, s.year, json_extract(d.rows_json, '$.layout') AS layout FROM data_sources s LEFT JOIN source_data d ON d.source_id = s.id WHERE s.enabled = 1 AND s.kind IN ('chat_report', 'skill_report') ORDER BY s.kind, s.year DESC, s.team",
+  ).all<{
     id: string
     name: string
     kind: 'chat_report' | 'skill_report'
     team: string
     year: number
+    layout: 'weekly' | 'daily' | null
   }>()
   return {
     configured: !missingForJob(cfg, 'daily').length || !missingForJob(cfg, 'skill').length,
@@ -163,6 +183,29 @@ icx.post('/jobs', async (c) => {
     if (kind === 'daily') {
       job.dates = failed.map((u) => u.key)
       job.onlyBrands = Object.fromEntries(failed.filter((u) => u.state === 'warn' && u.failedBrands?.length).map((u) => [u.key, u.failedBrands!]))
+    } else if (failed.some((u) => /^[dcw]:/.test(u.key))) {
+      // Daily Skill report: a failed day is written again; a failed check redoes its whole week.
+      const units: NonNullable<NewJob['units']> = []
+      const weeks = new Set<string>()
+      for (const u of failed) {
+        const [k, v] = [u.key.slice(0, 1), u.key.slice(2)]
+        if (k === 'd') units.push(...dayUnits([v]))
+        else {
+          const t =
+            k === 'w'
+              ? v.split('-').map(Number)
+              : (() => {
+                  const p = parseYmd(v)!
+                  return [p.y, p.m, p.d <= 7 ? 1 : p.d <= 14 ? 2 : p.d <= 21 ? 3 : 4]
+                })()
+          const wk = t.join('-')
+          if (!weeks.has(wk)) {
+            weeks.add(wk)
+            units.push(...weekCheckUnits(t[0], t[1], t[2], addDays(now, -1)))
+          }
+        }
+      }
+      job.units = units
     } else {
       job.weeks = failed.map((u) => {
         const [y, m, w] = u.key.split('-').map(Number)
@@ -192,15 +235,33 @@ icx.post('/jobs', async (c) => {
       job.dates = Array.from({ length: last }, (_, i) => ymd(y, mo, i + 1))
       job.label = `${MONTH_FULL[mo - 1]} ${y}`
     }
+  } else if (b.mode === 'date') {
+    // Daily Skill report (2027 layout): one day
+    const t = parseYmd(String(b.date ?? ''))
+    if (!t) return c.json({ error: 'invalid', message: 'Choose a date.' }, 400)
+    if (ymdNum(t.y, t.m, t.d) >= todayNum) return c.json({ error: 'invalid', message: 'Today isn’t finished yet, so its numbers would be incomplete. Choose yesterday or an earlier day.' }, 400)
+    if ((await yearLayout(c.env, t.y)) !== 'daily') return c.json({ error: 'invalid', message: `The ${t.y} Skill report is written by week. Choose a month instead.` }, 400)
+    job.units = dayUnits([ymd(t.y, t.m, t.d)])
+    job.label = `${MONTH_ABBR[t.m - 1]} ${t.d}, ${t.y}`
   } else {
     const m = /^(\d{4})-(\d{2})$/.exec(String(b.month ?? '')) ?? [null, String(now.y), String(now.m).padStart(2, '0')]
     const y = +m[1]!
     const mo = +m[2]!
     if (!(mo >= 1 && mo <= 12) || ymdNum(y, mo, 1) > todayNum) return c.json({ error: 'invalid', message: 'That month has not started yet.' }, 400)
-    const target: IcxSkillTarget = b.skillTarget === 'internal' || b.skillTarget === 'outsource' ? b.skillTarget : 'both'
-    job.skillTarget = target
-    job.weeks = weekRanges(y, mo).map((w) => ({ y, m: mo, w: w.week, force: !!b.force }))
-    job.label = `${MONTH_FULL[mo - 1]} ${y}${target === 'both' ? '' : ` · ${target === 'internal' ? 'Internal' : 'Outsource'} only`}`
+    if ((await yearLayout(c.env, y)) === 'daily') {
+      // Daily Skill report: every finished day of the month, checked; each finished week completed.
+      const yesterday = addDays(now, -1)
+      if (ymdNum(y, mo, 1) > ymdNum(yesterday.y, yesterday.m, yesterday.d)) return c.json({ error: 'invalid', message: 'No day of this month has finished yet.' }, 400)
+      job.units = weekRanges(y, mo)
+        .filter((w) => ymdNum(y, mo, w.start) <= ymdNum(yesterday.y, yesterday.m, yesterday.d))
+        .flatMap((w) => weekCheckUnits(y, mo, w.week, yesterday))
+      job.label = `${MONTH_FULL[mo - 1]} ${y} · days + week checks`
+    } else {
+      const target: IcxSkillTarget = b.skillTarget === 'internal' || b.skillTarget === 'outsource' ? b.skillTarget : 'both'
+      job.skillTarget = target
+      job.weeks = weekRanges(y, mo).map((w) => ({ y, m: mo, w: w.week, force: !!b.force }))
+      job.label = `${MONTH_FULL[mo - 1]} ${y}${target === 'both' ? '' : ` · ${target === 'internal' ? 'Internal' : 'Outsource'} only`}`
+    }
   }
   const created = await createJob(c.env, job)
   await trimHistory(c.env)

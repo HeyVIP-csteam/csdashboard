@@ -114,6 +114,37 @@ year 2027; keep the 2026 ones enabled.
   added, the next automatic run fills in the waiting days and weeks by itself.
 - The notice is shown to Owners and Admins (both can add sheets in Data Sources).
 
+### 2027: DAILY SKILL REPORT (one row per agent per day)
+
+From 2027 the Skill report is one sheet, "DAILY SKILL REPORT", for both teams. Add it in Data
+Sources as **Skill report**, team **All teams**, year 2027, shared as **Editor**. The dashboard
+recognises the layout by itself (a block per day: Date | PSD-ID | STAFF NAME | Cs Name | Team |
+Total Chat | FRT | MRT | AHT | CSAT …) and shows it as "Daily Skill report · Team from sheet".
+
+- **Team:** the Team column of the Total Summary decides: CX → Internal, INDIA → Outsource.
+- **Agents:** linked by PSD-ID ("AB 12345" and "AB-12345" are the same). A PSD-ID that belonged to
+  someone else in 2026 stays a separate person in date ranges across both years.
+- **Weeks** on the dashboard are 1–7, 8–14, 15–21, 22–end, computed from the daily rows (chats
+  added; FRT / MRT / AHT / CSAT weighted by chats, days without a value left out).
+- **Mistake reports:** the Dropdown tab (PSD-ID ↔ Employee Name) links each finding to its agent.
+
+ICX Automation for this sheet:
+
+- **Every day** at the set hour it writes the day before: Cs Name, Team, Total Chat, FRT (s),
+  MRT (s), AHT (s), CSAT (share) — columns D–J of that day's block. Columns B / C (formulas) and
+  K / L are never written. An agent keeps the row with their Cs Name; a new one takes the first
+  empty row. Someone in both ICX teams (CX and India) is added together into their one row.
+- **Weekly check** on the 8th, 15th, 22nd and 1st: every day of the week that just finished is read
+  from ICX again and compared with the sheet; missing days are filled, changed numbers are
+  corrected (the run details list every change, old → new). Only when every day was read is the
+  week marked complete, and ICX's whole-week total is compared with the days added up. A day ICX
+  could not answer leaves the week open; the next automatic run checks it again.
+- Manual runs: one day, or a month (every finished day checked + each finished week completed).
+  Test runs write nothing.
+- The 2026 sheets keep the weekly write; on 1 Jan 2027 December Week 4 is still written the 2026 way.
+- A one-time Apps Script (FixDailySkill2027.gs) sets the sheet's own week blocks to 1–7 / 8–14 /
+  15–21 / 22–end and rebuilds the CX / India summary tabs by Team.
+
 ### One-time set-up
 
 1. **Sheets:** share the Daily chat report and both Skill reports with the service account email as

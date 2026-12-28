@@ -176,6 +176,17 @@ export interface IcxUnitView {
   retryAt?: string
 }
 
+/** Daily Skill report (2027 layout): a cell the run filled in or corrected, "old → new". */
+export interface IcxChange {
+  date: string
+  id: string
+  name: string
+  field: string
+  old: string | number | null
+  next: string | number | null
+  kind: 'filled' | 'changed' | 'cleared'
+}
+
 /** Test runs (no write) keep what would be written next to what the sheet has now. */
 export interface IcxPreviewRow {
   sheet: string
@@ -195,6 +206,10 @@ export interface IcxJobView {
   units: IcxUnitView[]
   message: string | null
   preview?: { columns: string[]; rows: IcxPreviewRow[] }
+  /** Daily Skill report: cells filled or corrected (weekly checks list old → new) */
+  changes?: IcxChange[]
+  /** Daily Skill report: number of changes, including any not listed */
+  changeCount?: number
   createdAt: string
   finishedAt: string | null
   createdBy: string | null
@@ -220,7 +235,7 @@ export interface IcxStatus {
   lastCronAt: string | null
   lastAutoDate: string | null
   config: IcxConfig
-  targets: { kind: 'chat_report' | 'skill_report'; team: string; name: string; year: number; id: string }[]
+  targets: { kind: 'chat_report' | 'skill_report'; team: string; name: string; year: number; id: string; layout?: 'weekly' | 'daily' | null }[]
   active: IcxJobView | null
   history: IcxJobView[]
 }
@@ -508,6 +523,83 @@ export function findAgent(map: ApiMap, sheetName: string, aliases: IcxAlias[]): 
     if (hit) return { stats: hit, ambiguous: false }
   }
   return { stats: null, ambiguous }
+}
+
+// ─────────────────────────── Daily Skill report (2027 layout) ───────────────────────────
+
+/** An agent of the Daily Skill report's Total Summary (rows 4–34 of every month tab). */
+export interface SheetAgent {
+  id: string
+  staff: string
+  cs: string
+  /** Team as written in the sheet: "CX" or "INDIA" */
+  team: string
+}
+
+const nameWords = (s: string): string[] =>
+  String(s ?? '')
+    .toLowerCase()
+    .match(/[a-z0-9]+/g) ?? []
+
+function scoreIcxName(icxName: string, a: SheetAgent): number {
+  const br = String(icxName).match(/^(.*?)\s*\((.*?)\)\s*$/)
+  const main = nameWords(br ? br[1] : icxName)
+  const nick = br ? nameWords(br[2]) : []
+  const full = nameWords(icxName).join('')
+  const cs = nameWords(a.cs).join('')
+  const staffW = nameWords(a.staff)
+  const staff = staffW.join('')
+  if (!full) return 0
+  if ((cs && (main.join('') === cs || nick.join('') === cs || full === cs)) || (staff && (full === staff || main.join('') === staff || nick.join('') === staff))) return 5
+  if (main.length && staff && main.every((w) => w.length >= 3 && staff.includes(w))) return 4 // "Kumar (Rina)" → ASHOK VIJAY KUMAR
+  if (nick.length && staffW.length && nick.every((w) => staffW.includes(w))) return 3 // "Neel (Ravi)" → Ravi Shankar
+  return 0
+}
+
+/**
+ * Which Total Summary agent an ICX agent name belongs to: an alias (ICX Automation settings) first,
+ * then the Cs Name, the staff name, the nickname in brackets. -1 = not found, -2 = two agents fit equally.
+ */
+export function matchIcxToSheet(icxName: string, agents: SheetAgent[], aliases: IcxAlias[]): number {
+  const n = norm(icxName)
+  const al = aliases.filter((x) => norm(x.icxName) === n).map((x) => norm(x.sheetName))
+  if (al.length) {
+    const hit = agents.findIndex((a) => al.includes(norm(a.cs)) || al.includes(norm(a.staff)) || al.includes(norm(`${a.staff} (${a.cs})`)) || al.includes(norm(a.id)))
+    if (hit >= 0) return hit
+  }
+  let best = -1
+  let score = 0
+  let tie = false
+  agents.forEach((a, i) => {
+    const sc = scoreIcxName(icxName, a)
+    if (!sc) return
+    if (sc > score) {
+      best = i
+      score = sc
+      tie = false
+    } else if (sc === score) tie = true
+  })
+  return tie ? -2 : best
+}
+
+/** Day blocks of a Daily Skill month tab from columns A–D: block i (day i+1) = rows after a "Date" header up to "Day N Total". */
+export function dayBlocks(colA: unknown[], colD: unknown[]): { day: number; first: number; last: number }[] {
+  const heads: number[] = []
+  const totals = new Map<number, number>()
+  const n = Math.max(colA.length, colD.length)
+  for (let i = 0; i < n; i++) {
+    if (
+      String(colA[i] ?? '')
+        .trim()
+        .toLowerCase() === 'date'
+    )
+      heads.push(i + 1)
+    const m = String(colD[i] ?? '')
+      .trim()
+      .match(/^day\s*(\d+)\s*total$/i)
+    if (m) totals.set(+m[1], i + 1)
+  }
+  return heads.map((h, i) => ({ day: i + 1, first: h + 1, last: (totals.get(i + 1) ?? h + 36) - 1 })).filter((b) => b.last >= b.first)
 }
 
 /** Seconds → TEXT "Xm Ys" (same as typing it by hand) so the Monthly formulas keep working. */

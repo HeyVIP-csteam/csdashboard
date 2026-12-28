@@ -24,6 +24,8 @@ interface Row {
   last_message: string | null
   last_sync_at: string | null
   last_sync_error?: string | null
+  layout?: string | null
+  summary?: string | null
   created_at: string
   updated_at: string
 }
@@ -43,6 +45,8 @@ const toSource = (r: Row): DataSource => ({
   lastMessage: r.last_message,
   lastSyncAt: r.last_sync_at,
   lastSyncError: r.last_sync_error ?? null,
+  layout: r.layout === 'daily' || r.layout === 'weekly' ? r.layout : null,
+  summary: r.summary ? (JSON.parse(r.summary) as DataSource['summary']) : null,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
 })
@@ -71,7 +75,9 @@ sources.get('/setup', requirePermission('manageSources'), (c) => {
 })
 
 sources.get('/', requirePermission('manageSources'), async (c) => {
-  const { results } = await c.env.DB.prepare('SELECT * FROM data_sources ORDER BY year DESC, kind, name').all<Row>()
+  const { results } = await c.env.DB.prepare(
+    "SELECT s.*, json_extract(d.rows_json, '$.layout') AS layout, json_extract(d.rows_json, '$.summary') AS summary FROM data_sources s LEFT JOIN source_data d ON d.source_id = s.id ORDER BY s.year DESC, s.kind, s.name",
+  ).all<Row>()
   return c.json({ sources: results.map(toSource) })
 })
 
@@ -111,7 +117,20 @@ sources.put('/:id', requirePermission('manageSources'), async (c) => {
          last_message = CASE WHEN ? THEN NULL ELSE last_message END,
          updated_at = ? WHERE id = ?`,
     )
-      .bind(v.value.name, v.value.kind, v.value.team ?? 'all', v.value.spreadsheetId, v.value.year, v.value.description ?? '', v.value.enabled ? 1 : 0, changedTarget ? 1 : 0, changedTarget ? 1 : 0, changedTarget ? 1 : 0, new Date().toISOString(), id)
+      .bind(
+        v.value.name,
+        v.value.kind,
+        v.value.team ?? 'all',
+        v.value.spreadsheetId,
+        v.value.year,
+        v.value.description ?? '',
+        v.value.enabled ? 1 : 0,
+        changedTarget ? 1 : 0,
+        changedTarget ? 1 : 0,
+        changedTarget ? 1 : 0,
+        new Date().toISOString(),
+        id,
+      )
       .run()
   } catch (e) {
     if (isUniqueViolation(e)) return c.json(DUPLICATE, 409)
@@ -119,7 +138,10 @@ sources.put('/:id', requirePermission('manageSources'), async (c) => {
   }
   if (changedTarget) {
     // The stored rows came from the old sheet: drop them so the next sync starts clean.
-    await c.env.DB.batch([c.env.DB.prepare('DELETE FROM source_data WHERE source_id = ?').bind(id), c.env.DB.prepare('UPDATE data_sources SET last_sync_at = NULL, last_sync_error = NULL WHERE id = ?').bind(id)])
+    await c.env.DB.batch([
+      c.env.DB.prepare('DELETE FROM source_data WHERE source_id = ?').bind(id),
+      c.env.DB.prepare('UPDATE data_sources SET last_sync_at = NULL, last_sync_error = NULL WHERE id = ?').bind(id),
+    ])
   }
   const row = await c.env.DB.prepare('SELECT * FROM data_sources WHERE id = ?').bind(id).first<Row>()
   return c.json({ source: toSource(row!) })
@@ -128,7 +150,9 @@ sources.put('/:id', requirePermission('manageSources'), async (c) => {
 sources.patch('/:id/enabled', requirePermission('manageSources'), async (c) => {
   const body = (await readBody(c)) as { enabled?: unknown } | null
   if (typeof body?.enabled !== 'boolean') return c.json({ error: 'invalid', message: 'enabled must be true or false' }, 400)
-  const res = await c.env.DB.prepare('UPDATE data_sources SET enabled = ?, updated_at = ? WHERE id = ?').bind(body.enabled ? 1 : 0, new Date().toISOString(), c.req.param('id')).run()
+  const res = await c.env.DB.prepare('UPDATE data_sources SET enabled = ?, updated_at = ? WHERE id = ?')
+    .bind(body.enabled ? 1 : 0, new Date().toISOString(), c.req.param('id'))
+    .run()
   if (!res.meta.changes) return c.json({ error: 'not_found' }, 404)
   const row = await c.env.DB.prepare('SELECT * FROM data_sources WHERE id = ?').bind(c.req.param('id')).first<Row>()
   return c.json({ source: toSource(row!) })
@@ -153,11 +177,35 @@ sources.post('/:id/test', requirePermission('manageSources'), async (c) => {
     const { missingRequired, missingOptional } = checkTabs(row.kind, found)
     const def = SOURCE_KINDS[row.kind]
     if (missingRequired!.length) {
-      result = { ok: false, status: 'error', spreadsheetTitle: meta.title, foundTabs: found, missingRequired, missingOptional, message: `Connected to “${meta.title}”, but it is missing tabs a ${def.label} needs: ${missingRequired!.join(', ')}. Check the report type.` }
+      result = {
+        ok: false,
+        status: 'error',
+        spreadsheetTitle: meta.title,
+        foundTabs: found,
+        missingRequired,
+        missingOptional,
+        message: `Connected to “${meta.title}”, but it is missing tabs a ${def.label} needs: ${missingRequired!.join(', ')}. Check the report type.`,
+      }
     } else if (missingOptional!.length) {
-      result = { ok: true, status: 'warning', spreadsheetTitle: meta.title, foundTabs: found, missingRequired, missingOptional, message: `Connected to “${meta.title}”. Optional tab not found: ${missingOptional!.join(', ')}.` }
+      result = {
+        ok: true,
+        status: 'warning',
+        spreadsheetTitle: meta.title,
+        foundTabs: found,
+        missingRequired,
+        missingOptional,
+        message: `Connected to “${meta.title}”. Optional tab not found: ${missingOptional!.join(', ')}.`,
+      }
     } else {
-      result = { ok: true, status: 'connected', spreadsheetTitle: meta.title, foundTabs: found, missingRequired, missingOptional, message: `Connected to “${meta.title}”. All ${def.requiredTabs.length + def.optionalTabs.length} expected tabs found.` }
+      result = {
+        ok: true,
+        status: 'connected',
+        spreadsheetTitle: meta.title,
+        foundTabs: found,
+        missingRequired,
+        missingOptional,
+        message: `Connected to “${meta.title}”. All ${def.requiredTabs.length + def.optionalTabs.length} expected tabs found.`,
+      }
     }
   } catch (e) {
     if (e instanceof GoogleConfigError || e instanceof GoogleApiError) result = { ok: false, status: 'error', message: e.message }

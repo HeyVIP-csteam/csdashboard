@@ -150,7 +150,8 @@ function moved(v: number | null, unit: 'pct' | 'pts'): string {
   const abs = unit === 'pct' ? `${(Math.abs(v) * 100).toFixed(1)}%` : `${Math.abs(v).toFixed(1)} pts`
   return `${v > 0 ? 'up' : 'down'} ${abs}`
 }
-const stamp = (d: Date) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Taipei', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(d) + ' GMT+8'
+const stamp = (d: Date) =>
+  new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Taipei', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(d) + ' GMT+8'
 
 function previousMonth(r: DateRange): DateRange {
   const [y, m] = r.from.split('-').map(Number)
@@ -173,11 +174,11 @@ export function reportFileName(kind: ReportKind, r: DateRange, team: TeamKey): s
   return `HeyVIP ${KIND_LABEL[kind]} ${period}${team === 'all' ? '' : ` ${team}`}.html`
 }
 
-/** Agent names in the Mistake report are short ("Manish"); the Skill report has "Manish (Nisha)". */
+/** Agent names in the Mistake report are short ("Ravi"); the Skill report has "Ravi (Rani)". */
 /**
- * Links a name in the Mistake report (often the full name, e.g. "Ajay Krishnan", "MITTANA SIVARAM",
- * "Sivan Arun") to an agent of the Skill report ("Ayush (Ajay)", "Mittana Siva (Lavanya)",
- * "Arun Sivan (Darshana)"). Case, spaces and word order are ignored and the nickname in brackets
+ * Links a name in the Mistake report (often the full name, e.g. "Ravi Shankar", "ASHOK VIJAYAN",
+ * "Kumar Anil") to an agent of the Skill report ("Neel (Ravi)", "Ashok Vijay (Rina)",
+ * "Anil Kumar (Mira)"). Case, spaces and word order are ignored and the nickname in brackets
  * counts. The strongest match wins; an agent of the same team is preferred; a tie between two
  * different agents links to nobody rather than to the wrong person.
  */
@@ -190,13 +191,20 @@ function nameScore(skillName: string, mistakeName: string): number {
   const main = words(br ? br[1] : skillName)
   const nick = br ? words(br[2]) : []
   if (main.join('') === mJoined || nick.join('') === mJoined) return 5 // same name
-  if (main.length && main.every((w) => w.length >= 3 && mJoined.includes(w))) return 4 // "Mittana Siva" in "MITTANA SIVARAM"
-  if (nick.length && nick.every((w) => m.includes(w))) return 3 // "(Ajay)" in "Ajay Krishnan"
+  if (main.length && main.every((w) => w.length >= 3 && mJoined.includes(w))) return 4 // "Ashok Vijay" in "ASHOK VIJAYAN"
+  if (nick.length && nick.every((w) => m.includes(w))) return 3 // "(Ravi)" in "Ravi Shankar"
   const sJoined = [...main, ...nick].join('')
   if (m.every((w) => w.length >= 3 && sJoined.includes(w))) return 2 // "David" in "David (David Paul)"
   return 0
 }
-function matchAgent<T extends { agentName: string; team: string }>(agents: T[], mistakeName: string, team?: string): T | null {
+function matchAgent<T extends { agentName: string; team: string; agentId?: string }>(agents: T[], mistakeName: string, team?: string, agentId?: string | null): T | null {
+  // The Mistake report's Dropdown gives the PSD-ID: that link wins over the name.
+  if (agentId) {
+    const byId = agents.filter((a) => a.agentId === agentId && (!team || a.team === team))
+    if (byId.length === 1) return byId[0]
+    const hit = byId.length > 1 ? matchAgent(byId, mistakeName) : null
+    if (hit) return hit
+  }
   let best: T | null = null
   let bestScore = 0
   let tie = false
@@ -255,7 +263,10 @@ export function buildModel(input: ReportInput): ReportModel {
       { term: 'CSAT', text: DEF.csat },
       { term: 'SLA status', text: 'Good = meets all three targets (FRT, MRT, AHT); Normal = meets two; Average = meets one or none.' },
       { term: 'QA mistakes', text: DEF.qa },
-      { term: 'Arrows', text: 'Green means the change is good, red means it is worse. More chats, more bot chats, a higher containment rate and a higher CSAT are good; more agent chats, longer response times and more mistakes are worse.' },
+      {
+        term: 'Arrows',
+        text: 'Green means the change is good, red means it is worse. More chats, more bot chats, a higher containment rate and a higher CSAT are good; more agent chats, longer response times and more mistakes are worse.',
+      },
       { term: 'N/A', text: 'No data was recorded in the sheets for that item. It is never counted as zero.' },
     ],
   }
@@ -264,30 +275,53 @@ export function buildModel(input: ReportInput): ReportModel {
 function buildTeam(input: ReportInput, team: TeamKey, prev: DateRange, prevLabel: string, prevNoun: string, wd: string, lastWeekDay: DateRange): TeamModel {
   const { kind, range, sections } = input
   const has = (s: ReportSection) => sections.includes(s) && !(s === 'peaks' && kind === 'daily')
-  const data: Dataset = team === 'all' ? input.data : { ...input.data, agentWeekly: input.data.agentWeekly.filter((r) => r.team === team), mistakes: input.data.mistakes.filter((r) => (r.team ?? 'Internal') === team) }
+  const data: Dataset =
+    team === 'all' ? input.data : { ...input.data, agentWeekly: input.data.agentWeekly.filter((r) => r.team === team), mistakes: input.data.mistakes.filter((r) => (r.team ?? 'Internal') === team) }
 
   const cur = filterDaily(data.daily, range)
   const pre = filterDaily(data.daily, prev)
   const v = volumeTotals(cur)
   const pv = volumeTotals(pre)
   const wk = volumeTotals(filterDaily(data.daily, lastWeekDay))
-  const volD = (c: number | null, p: number | null, w: number | null, lower = false) => (kind === 'daily' ? [delta(pctChange(c, p), 'pct', prevLabel, lower), delta(pctChange(c, w), 'pct', `vs last ${wd}`, lower)] : [delta(pctChange(c, p), 'pct', prevLabel, lower)])
-  const rateD = (c: number | null, p: number | null, w: number | null) => (kind === 'daily' ? [delta(ptsChange(c, p), 'pts', prevLabel), delta(ptsChange(c, w), 'pts', `vs last ${wd}`)] : [delta(ptsChange(c, p), 'pts', prevLabel)])
+  const volD = (c: number | null, p: number | null, w: number | null, lower = false) =>
+    kind === 'daily' ? [delta(pctChange(c, p), 'pct', prevLabel, lower), delta(pctChange(c, w), 'pct', `vs last ${wd}`, lower)] : [delta(pctChange(c, p), 'pct', prevLabel, lower)]
+  const rateD = (c: number | null, p: number | null, w: number | null) =>
+    kind === 'daily' ? [delta(ptsChange(c, p), 'pts', prevLabel), delta(ptsChange(c, w), 'pts', `vs last ${wd}`)] : [delta(ptsChange(c, p), 'pts', prevLabel)]
 
   const summary: TileM[] = [
     { label: 'Total conversations', value: fmtInt(v.total), deltas: volD(v.total, pv.total, wk.total), jump: 'volume', explain: DEF.total },
     { label: 'Agent-handled', value: fmtInt(v.agent), deltas: volD(v.agent, pv.agent, wk.agent, true), jump: 'volume', explain: DEF.agent },
     { label: 'Bot-handled', value: fmtInt(v.bot), deltas: volD(v.bot, pv.bot, wk.bot), jump: 'automation', explain: DEF.bot },
-    { label: 'Containment rate', value: fmtPct(v.automationRate), deltas: rateD(v.automationRate, pv.automationRate, wk.automationRate), note: `Target ${Math.round(TARGETS.containment * 100)}%`, jump: 'automation', explain: 'Bot-only chats ÷ all chats.' },
+    {
+      label: 'Containment rate',
+      value: fmtPct(v.automationRate),
+      deltas: rateD(v.automationRate, pv.automationRate, wk.automationRate),
+      note: `Target ${Math.round(TARGETS.containment * 100)}%`,
+      jump: 'automation',
+      explain: 'Bot-only chats ÷ all chats.',
+    },
   ]
-  if (kind !== 'daily') summary.push({ label: 'Avg per day', value: fmtInt(v.avgDaily), deltas: [delta(pctChange(v.avgDaily, pv.avgDaily), 'pct', prevLabel)], note: `${v.daysWithData} days with data`, jump: 'peaks', explain: DEF.avgDaily })
+  if (kind !== 'daily')
+    summary.push({
+      label: 'Avg per day',
+      value: fmtInt(v.avgDaily),
+      deltas: [delta(pctChange(v.avgDaily, pv.avgDaily), 'pct', prevLabel)],
+      note: `${v.daysWithData} days with data`,
+      jump: 'peaks',
+      explain: DEF.avgDaily,
+    })
 
   const findings: string[] = []
-  if (v.total !== null) findings.push(`${fmtInt(v.total)} conversations${moved(pctChange(v.total, pv.total), 'pct') ? `, ${moved(pctChange(v.total, pv.total), 'pct')} vs ${prevNoun}` : ''}: ${fmtInt(v.agent)} handled by agents and ${fmtInt(v.bot)} by the bot only.`)
+  if (v.total !== null)
+    findings.push(
+      `${fmtInt(v.total)} conversations${moved(pctChange(v.total, pv.total), 'pct') ? `, ${moved(pctChange(v.total, pv.total), 'pct')} vs ${prevNoun}` : ''}: ${fmtInt(v.agent)} handled by agents and ${fmtInt(v.bot)} by the bot only.`,
+    )
   else findings.push('No conversation data was recorded for this period.')
   if (v.automationRate !== null) {
     const ok = containmentStatus(v.automationRate) === 'good'
-    findings.push(`Containment rate ${fmtPct(v.automationRate)} is ${ok ? 'at or above' : 'below'} the ${Math.round(TARGETS.containment * 100)}% target${moved(ptsChange(v.automationRate, pv.automationRate), 'pts') ? ` (${moved(ptsChange(v.automationRate, pv.automationRate), 'pts')} vs ${prevNoun})` : ''}.`)
+    findings.push(
+      `Containment rate ${fmtPct(v.automationRate)} is ${ok ? 'at or above' : 'below'} the ${Math.round(TARGETS.containment * 100)}% target${moved(ptsChange(v.automationRate, pv.automationRate), 'pts') ? ` (${moved(ptsChange(v.automationRate, pv.automationRate), 'pts')} vs ${prevNoun})` : ''}.`,
+    )
   }
 
   const out: SectionM[] = []
@@ -312,10 +346,30 @@ function buildTeam(input: ReportInput, team: TeamKey, prev: DateRange, prevLabel
       {
         id: 'brands',
         title: 'By brand',
-        cols: [{ label: 'Brand' }, { label: 'Agent', right: true }, { label: 'Bot', right: true }, { label: 'Total', right: true }, { label: 'Containment', right: true }, { label: prevLabel, right: true }],
+        cols: [
+          { label: 'Brand' },
+          { label: 'Agent', right: true },
+          { label: 'Bot', right: true },
+          { label: 'Total', right: true },
+          { label: 'Containment', right: true },
+          { label: prevLabel, right: true },
+        ],
         rows: bNow.map((b) => {
           const d = delta(pctChange(b.total, bPrev.find((x) => x.brand === b.brand)?.total ?? null), 'pct', '')
-          return { cells: [txt(b.brand, 'strong'), n(fmtInt(b.agent), b.agent), n(fmtInt(b.bot), b.bot), n(fmtInt(b.total), b.total, 'strong'), n(fmtPct(b.automationRate), pct(b.automationRate)), { t: d.tone === 'n' && d.text === 'no prior data' ? '–' : `${d.dir === 'up' ? '▲' : d.dir === 'down' ? '▼' : '–'} ${d.text}`, v: pctChange(b.total, bPrev.find((x) => x.brand === b.brand)?.total ?? null), c: d.tone === 'g' ? 'good' : d.tone === 'b' ? 'bad' : 'muted' }] }
+          return {
+            cells: [
+              txt(b.brand, 'strong'),
+              n(fmtInt(b.agent), b.agent),
+              n(fmtInt(b.bot), b.bot),
+              n(fmtInt(b.total), b.total, 'strong'),
+              n(fmtPct(b.automationRate), pct(b.automationRate)),
+              {
+                t: d.tone === 'n' && d.text === 'no prior data' ? '–' : `${d.dir === 'up' ? '▲' : d.dir === 'down' ? '▼' : '–'} ${d.text}`,
+                v: pctChange(b.total, bPrev.find((x) => x.brand === b.brand)?.total ?? null),
+                c: d.tone === 'g' ? 'good' : d.tone === 'b' ? 'bad' : 'muted',
+              },
+            ],
+          }
         }),
       },
     ]
@@ -326,7 +380,15 @@ function buildTeam(input: ReportInput, team: TeamKey, prev: DateRange, prevLabel
         cols: [{ label: 'Date' }, { label: 'Agent', right: true }, { label: 'Bot', right: true }, { label: 'Total', right: true }, { label: 'Containment', right: true }],
         rows: byDate(cur, eachDay(range)).map((p) => {
           const r = p.agent !== null && p.bot !== null && p.agent + p.bot > 0 ? p.bot / (p.agent + p.bot) : null
-          return { cells: [{ t: fmtDate(p.date, { weekday: 'short', day: 'numeric', month: 'short' }), v: p.date }, n(fmtInt(p.agent), p.agent), n(fmtInt(p.bot), p.bot), n(fmtInt(p.total), p.total, 'strong'), n(fmtPct(r), pct(r))] }
+          return {
+            cells: [
+              { t: fmtDate(p.date, { weekday: 'short', day: 'numeric', month: 'short' }), v: p.date },
+              n(fmtInt(p.agent), p.agent),
+              n(fmtInt(p.bot), p.bot),
+              n(fmtInt(p.total), p.total, 'strong'),
+              n(fmtPct(r), pct(r)),
+            ],
+          }
         }),
       })
     out.push({
@@ -335,7 +397,15 @@ function buildTeam(input: ReportInput, team: TeamKey, prev: DateRange, prevLabel
       intro: `How many chats came in and how they were split between agents and the bot${kind === 'daily' ? ', with the 14 days before for context' : ''}. Source: Weekly & monthly chat report. Chat volume covers both teams.`,
       findings: fs,
       tiles: [],
-      chart: { labels: days.map((d) => fmtDate(d, { day: 'numeric', month: 'short' })), long: days.map((d) => fmtDate(d, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })), series: [{ name: 'Total', color: COLORS.total, values: pts.map((p) => p.total) }, { name: 'Agent', color: COLORS.agent, values: pts.map((p) => p.agent) }, { name: 'Bot', color: COLORS.bot, values: pts.map((p) => p.bot) }] },
+      chart: {
+        labels: days.map((d) => fmtDate(d, { day: 'numeric', month: 'short' })),
+        long: days.map((d) => fmtDate(d, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })),
+        series: [
+          { name: 'Total', color: COLORS.total, values: pts.map((p) => p.total) },
+          { name: 'Agent', color: COLORS.agent, values: pts.map((p) => p.agent) },
+          { name: 'Bot', color: COLORS.bot, values: pts.map((p) => p.bot) },
+        ],
+      },
       tables,
     })
   }
@@ -359,7 +429,9 @@ function buildTeam(input: ReportInput, team: TeamKey, prev: DateRange, prevLabel
         id: 'auto-brands',
         title: 'By brand',
         cols: [{ label: 'Brand' }, { label: 'Bot', right: true }, { label: 'Agent', right: true }, { label: 'Containment', right: true }, { label: 'Status' }],
-        rows: brands.map((b) => ({ cells: [txt(b.brand, 'strong'), n(fmtInt(b.bot), b.bot), n(fmtInt(b.agent), b.agent), n(fmtPct(b.automationRate), pct(b.automationRate), 'strong'), status(b.automationRate)] })),
+        rows: brands.map((b) => ({
+          cells: [txt(b.brand, 'strong'), n(fmtInt(b.bot), b.bot), n(fmtInt(b.agent), b.agent), n(fmtPct(b.automationRate), pct(b.automationRate), 'strong'), status(b.automationRate)],
+        })),
       },
     ]
     if (kind === 'monthly' || daysBetween(range.from, range.to) >= 27)
@@ -367,7 +439,16 @@ function buildTeam(input: ReportInput, team: TeamKey, prev: DateRange, prevLabel
         id: 'auto-months',
         title: `By month · ${year}`,
         cols: [{ label: 'Month' }, { label: 'Total', right: true }, { label: 'Agent', right: true }, { label: 'Bot', right: true }, { label: 'Containment', right: true }, { label: 'Status' }],
-        rows: months.map((m) => ({ cells: [{ t: fmtMonth(m.month), v: m.month }, n(fmtInt(m.total), m.total), n(fmtInt(m.agent), m.agent), n(fmtInt(m.bot), m.bot), n(fmtPct(m.automationRate), pct(m.automationRate), 'strong'), status(m.automationRate)] })),
+        rows: months.map((m) => ({
+          cells: [
+            { t: fmtMonth(m.month), v: m.month },
+            n(fmtInt(m.total), m.total),
+            n(fmtInt(m.agent), m.agent),
+            n(fmtInt(m.bot), m.bot),
+            n(fmtPct(m.automationRate), pct(m.automationRate), 'strong'),
+            status(m.automationRate),
+          ],
+        })),
       })
     out.push({
       id: 'automation',
@@ -390,7 +471,9 @@ function buildTeam(input: ReportInput, team: TeamKey, prev: DateRange, prevLabel
     const comp = slaCompliance(list)
     const mistakes = mistakesInRange(data.mistakes, range)
     const target = (m: SlaMetric) => `Target ≤ ${fmtTarget(SLA_TARGETS[m])}`
-    const span = weeks.length ? `${fmtDate(weeks.reduce((a, w) => (w.weekStart < a ? w.weekStart : a), weeks[0].weekStart))} – ${fmtDate(weeks.reduce((a, w) => (w.weekEnd > a ? w.weekEnd : a), weeks[0].weekEnd))}` : null
+    const span = weeks.length
+      ? `${fmtDate(weeks.reduce((a, w) => (w.weekStart < a ? w.weekStart : a), weeks[0].weekStart))} – ${fmtDate(weeks.reduce((a, w) => (w.weekEnd > a ? w.weekEnd : a), weeks[0].weekEnd))}`
+      : null
     const counts = { good: 0, normal: 0, average: 0 }
     for (const a of list) {
       const s = slaStatus(a)
@@ -401,13 +484,14 @@ function buildTeam(input: ReportInput, team: TeamKey, prev: DateRange, prevLabel
       fs.push(`${counts.good} of ${list.length} agents meet all three targets; ${counts.normal} meet two; ${counts.average} meet one or none.`)
       fs.push(`Team averages: FRT ${fmtDuration(t.frtSec)}, MRT ${fmtDuration(t.mrtSec)}, AHT ${fmtDuration(t.ahtSec)}, CSAT ${fmtPct(t.csatRate, 2)}.`)
       const slow = [...list].filter((a) => a.ahtSec !== null).sort((a, b) => (b.ahtSec ?? 0) - (a.ahtSec ?? 0))[0]
-      if (slow && slow.ahtSec !== null && slow.ahtSec > SLA_TARGETS.ahtSec) fs.push(`Longest handling time: ${slow.agentName} at ${fmtDuration(slow.ahtSec)} (target ${fmtTarget(SLA_TARGETS.ahtSec)}).`)
+      if (slow && slow.ahtSec !== null && slow.ahtSec > SLA_TARGETS.ahtSec)
+        fs.push(`Longest handling time: ${slow.agentName} at ${fmtDuration(slow.ahtSec)} (target ${fmtTarget(SLA_TARGETS.ahtSec)}).`)
     } else fs.push('No Skill report weeks with chats overlap this period.')
 
     for (const a of list) {
       const key = `${a.team}|${a.agentId}`
       const aw = weeks.filter((w) => w.agentId === a.agentId && w.team === a.team).sort((x, y) => x.weekStart.localeCompare(y.weekStart))
-      const am = mistakes.filter((m) => matchAgent(list, m.agentName, m.team) === a).sort((x, y) => y.date.localeCompare(x.date))
+      const am = mistakes.filter((m) => matchAgent(list, m.agentName, m.team, m.agentId) === a).sort((x, y) => y.date.localeCompare(x.date))
       agents[key] = {
         key,
         id: a.agentId,
@@ -426,7 +510,16 @@ function buildTeam(input: ReportInput, team: TeamKey, prev: DateRange, prevLabel
           id: `w-${key}`,
           title: 'Weekly detail',
           cols: [{ label: 'Week' }, { label: 'Chats', right: true }, { label: 'FRT', right: true }, { label: 'MRT', right: true }, { label: 'AHT', right: true }, { label: 'CSAT', right: true }],
-          rows: aw.map((w) => ({ cells: [{ t: `${fmtDate(w.weekStart, { day: 'numeric', month: 'short' })} – ${fmtDate(w.weekEnd, { day: 'numeric', month: 'short' })}`, v: w.weekStart }, n(fmtInt(w.chats), w.chats), slaCell('frtSec', w.frtSec), slaCell('mrtSec', w.mrtSec), slaCell('ahtSec', w.ahtSec), n(fmtPct(w.csatRate, 2), pct(w.csatRate))] })),
+          rows: aw.map((w) => ({
+            cells: [
+              { t: `${fmtDate(w.weekStart, { day: 'numeric', month: 'short' })} – ${fmtDate(w.weekEnd, { day: 'numeric', month: 'short' })}`, v: w.weekStart },
+              n(fmtInt(w.chats), w.chats),
+              slaCell('frtSec', w.frtSec),
+              slaCell('mrtSec', w.mrtSec),
+              slaCell('ahtSec', w.ahtSec),
+              n(fmtPct(w.csatRate, 2), pct(w.csatRate)),
+            ],
+          })),
         },
         mistakes: mistakeTable(`m-${key}`, am, 'QA findings', false),
       }
@@ -438,9 +531,27 @@ function buildTeam(input: ReportInput, team: TeamKey, prev: DateRange, prevLabel
       intro: `Response metrics per agent from the Skill report, averaged over the reporting weeks that overlap this period${span ? ` (${span})` : ''} and weighted by each week's chats. Green values meet the target, red values miss it. Status: Good = all three targets met, Normal = two, Average = one or none.`,
       findings: fs,
       tiles: [
-        { label: 'Avg FRT', value: fmtDuration(t.frtSec), deltas: [delta(secDiff(t.frtSec, pt.frtSec), 'sec', prevLabel, true)], note: `${target('frtSec')} · ${comp.frtSec.met}/${comp.frtSec.measured} agents meet it`, explain: DEF.frt },
-        { label: 'Avg MRT', value: fmtDuration(t.mrtSec), deltas: [delta(secDiff(t.mrtSec, pt.mrtSec), 'sec', prevLabel, true)], note: `${target('mrtSec')} · ${comp.mrtSec.met}/${comp.mrtSec.measured} agents meet it`, explain: DEF.mrt },
-        { label: 'Avg AHT', value: fmtDuration(t.ahtSec), deltas: [delta(secDiff(t.ahtSec, pt.ahtSec), 'sec', prevLabel, true)], note: `${target('ahtSec')} · ${comp.ahtSec.met}/${comp.ahtSec.measured} agents meet it`, explain: DEF.aht },
+        {
+          label: 'Avg FRT',
+          value: fmtDuration(t.frtSec),
+          deltas: [delta(secDiff(t.frtSec, pt.frtSec), 'sec', prevLabel, true)],
+          note: `${target('frtSec')} · ${comp.frtSec.met}/${comp.frtSec.measured} agents meet it`,
+          explain: DEF.frt,
+        },
+        {
+          label: 'Avg MRT',
+          value: fmtDuration(t.mrtSec),
+          deltas: [delta(secDiff(t.mrtSec, pt.mrtSec), 'sec', prevLabel, true)],
+          note: `${target('mrtSec')} · ${comp.mrtSec.met}/${comp.mrtSec.measured} agents meet it`,
+          explain: DEF.mrt,
+        },
+        {
+          label: 'Avg AHT',
+          value: fmtDuration(t.ahtSec),
+          deltas: [delta(secDiff(t.ahtSec, pt.ahtSec), 'sec', prevLabel, true)],
+          note: `${target('ahtSec')} · ${comp.ahtSec.met}/${comp.ahtSec.measured} agents meet it`,
+          explain: DEF.aht,
+        },
         { label: 'CSAT (rating rate)', value: fmtPct(t.csatRate, 2), deltas: [delta(ptsChange(t.csatRate, pt.csatRate), 'pts', prevLabel)], note: `${list.length} agents`, explain: DEF.csat },
       ],
       tables: [
@@ -449,15 +560,41 @@ function buildTeam(input: ReportInput, team: TeamKey, prev: DateRange, prevLabel
           title: 'Agents',
           search: 'Search agent or PSD ID',
           empty: 'No agents with chats in this period.',
-          cols: [{ label: 'PSD ID' }, { label: 'Agent' }, { label: 'Team' }, { label: 'Chats', right: true }, { label: 'FRT', right: true }, { label: 'MRT', right: true }, { label: 'AHT', right: true }, { label: 'CSAT', right: true }, { label: 'Status' }],
+          cols: [
+            { label: 'PSD ID' },
+            { label: 'Agent' },
+            { label: 'Team' },
+            { label: 'Chats', right: true },
+            { label: 'FRT', right: true },
+            { label: 'MRT', right: true },
+            { label: 'AHT', right: true },
+            { label: 'CSAT', right: true },
+            { label: 'Status' },
+          ],
           rows: list.map((a) => {
             const s = statusCell(slaStatus(a))
-            return { agent: `${a.team}|${a.agentId}`, cells: [txt(a.agentId, 'mono'), txt(a.agentName, 'strong'), txt(a.team), n(fmtInt(a.chats), a.chats), slaCell('frtSec', a.frtSec), slaCell('mrtSec', a.mrtSec), slaCell('ahtSec', a.ahtSec), n(fmtPct(a.csatRate, 2), pct(a.csatRate)), { t: s.t, v: s.t, c: s.c }] }
+            return {
+              agent: `${a.team}|${a.agentId}`,
+              cells: [
+                txt(a.agentId, 'mono'),
+                txt(a.agentName, 'strong'),
+                txt(a.team),
+                n(fmtInt(a.chats), a.chats),
+                slaCell('frtSec', a.frtSec),
+                slaCell('mrtSec', a.mrtSec),
+                slaCell('ahtSec', a.ahtSec),
+                n(fmtPct(a.csatRate, 2), pct(a.csatRate)),
+                { t: s.t, v: s.t, c: s.c },
+              ],
+            }
           }),
         },
       ],
     })
-    if (list.length) findings.push(`SLA: ${counts.good} of ${list.length} agents meet all three targets (FRT ${fmtTarget(SLA_TARGETS.frtSec)}, MRT ${fmtTarget(SLA_TARGETS.mrtSec)}, AHT ${fmtTarget(SLA_TARGETS.ahtSec)}).`)
+    if (list.length)
+      findings.push(
+        `SLA: ${counts.good} of ${list.length} agents meet all three targets (FRT ${fmtTarget(SLA_TARGETS.frtSec)}, MRT ${fmtTarget(SLA_TARGETS.mrtSec)}, AHT ${fmtTarget(SLA_TARGETS.ahtSec)}).`,
+      )
   }
 
   // ---------------- QA
@@ -469,27 +606,38 @@ function buildTeam(input: ReportInput, team: TeamKey, prev: DateRange, prevLabel
     const skillAgents = summariseAgents(weeksForRange(data.agentWeekly, range))
     const fs: string[] = []
     if (m.length) {
-      fs.push(`${m.length} findings${moved(pctChange(m.length, pm.length), 'pct') ? `, ${moved(pctChange(m.length, pm.length), 'pct')} vs ${prevNoun}` : ''}. Most common: ${types[0][0]} (${types[0][1]}).`)
+      fs.push(
+        `${m.length} findings${moved(pctChange(m.length, pm.length), 'pct') ? `, ${moved(pctChange(m.length, pm.length), 'pct')} vs ${prevNoun}` : ''}. Most common: ${types[0][0]} (${types[0][1]}).`,
+      )
       if (byAgent[0][1] > 1) fs.push(`${byAgent[0][0]} has the most findings (${byAgent[0][1]}).`)
     } else fs.push('No QA findings were logged in this period.')
     findings.push(m.length ? `QA: ${m.length} findings, most often ${types[0][0]}.` : 'QA: no findings logged.')
 
     // Agents that appear only in the Mistake report still get a detail panel with their findings.
     for (const [name] of byAgent) {
-      const team = m.find((r) => r.agentName === name)?.team
-      const match = matchAgent(skillAgents, name, team)
+      const first = m.find((r) => r.agentName === name)
+      const match = matchAgent(skillAgents, name, first?.team, first?.agentId)
       const key = match ? `${match.team}|${match.agentId}` : `qa|${name}`
       if (!agents[key]) {
-        const am = m.filter((r) => (match ? matchAgent(skillAgents, r.agentName, r.team) === match : r.agentName === name))
-        agents[key] = { key, id: match?.agentId ?? '–', name: match?.agentName ?? name, team: match?.team ?? (am[0]?.team ?? ''), status: match ? statusCell(slaStatus(match)) : { t: '', c: '' }, tiles: [{ label: 'QA findings', value: String(am.length), deltas: [], note: 'In this period' }], weeks: { id: `w-${key}`, cols: [], rows: [] }, mistakes: mistakeTable(`m-${key}`, am, 'QA findings', false) }
+        const am = m.filter((r) => (match ? matchAgent(skillAgents, r.agentName, r.team, r.agentId) === match : r.agentName === name))
+        agents[key] = {
+          key,
+          id: match?.agentId ?? '–',
+          name: match?.agentName ?? name,
+          team: match?.team ?? am[0]?.team ?? '',
+          status: match ? statusCell(slaStatus(match)) : { t: '', c: '' },
+          tiles: [{ label: 'QA findings', value: String(am.length), deltas: [], note: 'In this period' }],
+          weeks: { id: `w-${key}`, cols: [], rows: [] },
+          mistakes: mistakeTable(`m-${key}`, am, 'QA findings', false),
+        }
       }
     }
-    const agentKey = (name: string, team?: string) => {
-      const match = matchAgent(skillAgents, name, team)
+    const agentKey = (name: string, team?: string, id?: string | null) => {
+      const match = matchAgent(skillAgents, name, team, id)
       return match ? `${match.team}|${match.agentId}` : `qa|${name}`
     }
     const log = mistakeTable('findings', m, 'Findings log', true)
-    log.rows.forEach((r, i) => (r.agent = agentKey(m[i].agentName, m[i].team)))
+    log.rows.forEach((r, i) => (r.agent = agentKey(m[i].agentName, m[i].team, m[i].agentId)))
     out.push({
       id: 'qa',
       title: SECTION_LABEL.qa,
@@ -501,8 +649,18 @@ function buildTeam(input: ReportInput, team: TeamKey, prev: DateRange, prevLabel
         { label: 'Most findings (agent)', value: byAgent[0]?.[0] ?? 'N/A', deltas: [], note: byAgent[0] ? `${byAgent[0][1]} findings` : undefined },
       ],
       tables: [
-        { id: 'qa-types', title: 'By type', cols: [{ label: 'Type' }, { label: 'Findings', right: true }, { label: 'Share', right: true }], rows: types.map(([k, c]) => ({ cells: [txt(k, 'strong'), n(String(c), c), n(fmtPct(c / m.length, 0), c / m.length)] })) },
-        { id: 'qa-agents', title: 'By agent', cols: [{ label: 'Agent' }, { label: 'Findings', right: true }], rows: byAgent.map(([k, c]) => ({ agent: agentKey(k), cells: [txt(k, 'strong'), n(String(c), c)] })) },
+        {
+          id: 'qa-types',
+          title: 'By type',
+          cols: [{ label: 'Type' }, { label: 'Findings', right: true }, { label: 'Share', right: true }],
+          rows: types.map(([k, c]) => ({ cells: [txt(k, 'strong'), n(String(c), c), n(fmtPct(c / m.length, 0), c / m.length)] })),
+        },
+        {
+          id: 'qa-agents',
+          title: 'By agent',
+          cols: [{ label: 'Agent' }, { label: 'Findings', right: true }],
+          rows: byAgent.map(([k, c]) => ({ agent: agentKey(k), cells: [txt(k, 'strong'), n(String(c), c)] })),
+        },
         log,
       ],
     })
@@ -517,8 +675,14 @@ function buildTeam(input: ReportInput, team: TeamKey, prev: DateRange, prevLabel
     const avg = v.avgDaily
     const ranked = prof.filter((w) => w.avgTotal !== null).sort((a, b) => (b.avgTotal ?? 0) - (a.avgTotal ?? 0))
     const fs: string[] = []
-    if (max && min) fs.push(`Busiest day: ${fmtDate(max.date, { weekday: 'long', day: 'numeric', month: 'short' })} with ${fmtInt(max.total)} chats; quietest: ${fmtDate(min.date, { weekday: 'long', day: 'numeric', month: 'short' })} with ${fmtInt(min.total)}.`)
-    if (ranked.length > 1 && avg) fs.push(`On average ${WEEKDAYS[ranked[0].weekday]} is the busiest weekday (${fmtInt(ranked[0].avgTotal)}, ${Math.round((((ranked[0].avgTotal ?? 0) - avg) / avg) * 100)}% above the daily average) and ${WEEKDAYS[ranked[ranked.length - 1].weekday]} the quietest.`)
+    if (max && min)
+      fs.push(
+        `Busiest day: ${fmtDate(max.date, { weekday: 'long', day: 'numeric', month: 'short' })} with ${fmtInt(max.total)} chats; quietest: ${fmtDate(min.date, { weekday: 'long', day: 'numeric', month: 'short' })} with ${fmtInt(min.total)}.`,
+      )
+    if (ranked.length > 1 && avg)
+      fs.push(
+        `On average ${WEEKDAYS[ranked[0].weekday]} is the busiest weekday (${fmtInt(ranked[0].avgTotal)}, ${Math.round((((ranked[0].avgTotal ?? 0) - avg) / avg) * 100)}% above the daily average) and ${WEEKDAYS[ranked[ranked.length - 1].weekday]} the quietest.`,
+      )
     out.push({
       id: 'peaks',
       title: SECTION_LABEL.peaks,
@@ -536,7 +700,14 @@ function buildTeam(input: ReportInput, team: TeamKey, prev: DateRange, prevLabel
           cols: [{ label: 'Weekday' }, { label: 'Days', right: true }, { label: 'Avg conversations', right: true }, { label: 'vs daily average', right: true }],
           rows: prof.map((w) => {
             const d = w.avgTotal !== null && avg ? (w.avgTotal - avg) / avg : null
-            return { cells: [{ t: WEEKDAYS[w.weekday], v: w.weekday }, n(String(w.days), w.days), n(fmtInt(w.avgTotal), w.avgTotal, 'strong'), n(d === null ? '–' : `${d >= 0 ? '+' : '−'}${Math.abs(d * 100).toFixed(0)}%`, d)] }
+            return {
+              cells: [
+                { t: WEEKDAYS[w.weekday], v: w.weekday },
+                n(String(w.days), w.days),
+                n(fmtInt(w.avgTotal), w.avgTotal, 'strong'),
+                n(d === null ? '–' : `${d >= 0 ? '+' : '−'}${Math.abs(d * 100).toFixed(0)}%`, d),
+              ],
+            }
           }),
         },
       ],

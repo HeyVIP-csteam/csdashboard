@@ -37,6 +37,7 @@ import {
   CSAT_DISPLAY_LABELS,
   JOB_LABELS,
   MONTH_ABBR,
+  MONTH_FULL,
   nextAutoRun,
   taipeiNow,
   IMPORT_SCRIPT_LABELS,
@@ -152,10 +153,16 @@ function writesTo(st: IcxStatus, kind: IcxJobKind, year: number): { names: strin
     return { names, missing: names.length ? [] : [`${year} Daily chat report`] }
   }
   const sheets = st.targets.filter((t) => t.kind === 'skill_report' && t.year === year)
-  const groups = [...new Set(st.targets.filter((t) => t.kind === 'skill_report').map((t) => t.team))] // the sheets the team keeps (any year)
-  const missing = sheets.some((s) => s.team === 'all') ? [] : groups.filter((g) => !sheets.some((s) => s.team === g)).map((g) => `${year} ${g === 'internal' ? 'Internal' : 'Outsource'} Skill report`)
+  // the weekly sheets the team keeps (any year); a Daily Skill report (2027 layout) covers every team in one sheet
+  const groups = [...new Set(st.targets.filter((t) => t.kind === 'skill_report' && t.layout !== 'daily').map((t) => t.team))]
+  const missing = sheets.some((s) => s.team === 'all' || s.layout === 'daily')
+    ? []
+    : groups.filter((g) => !sheets.some((s) => s.team === g)).map((g) => `${year} ${g === 'internal' ? 'Internal' : 'Outsource'} Skill report`)
   return { names: sheets.map((s) => s.name), missing }
 }
+
+/** The year's Skill report is the 2027 Daily Skill layout (one row per agent per day). */
+const dailySkill = (st: IcxStatus, year: number) => st.targets.some((t) => t.kind === 'skill_report' && t.year === year && t.layout === 'daily')
 
 export function IcxAutomationPage() {
   const [st, setSt] = useState<IcxStatus | null>(null)
@@ -264,8 +271,12 @@ export function IcxAutomationPage() {
   const runsOf = (k: IcxJobKind) => st.history.filter((h) => h.kind === k)
   const lastOf = (k: IcxJobKind) => runsOf(k).find((h) => h.status !== 'running')
   const now = taipeiNow()
-  const next = nextAutoRun(cfg, sel, now, st.lastAutoDate)
+  const yd = new Date(Date.UTC(now.y, now.m - 1, now.d - 1))
+  const skillDaily = dailySkill(st, now.h >= cfg.autoHour ? now.y : yd.getUTCFullYear()) || dailySkill(st, now.y)
+  const dailyRows = sel === 'skill' && skillDaily
+  const next = nextAutoRun(cfg, dailyRows ? 'daily' : sel, now, st.lastAutoDate)
   const nextYear = next?.year ?? now.y
+  const weekEnds = (t?: { d: number; m: number; y: number }) => !!t && (t.d === 7 || t.d === 14 || t.d === 21 || t.d === new Date(Date.UTC(t.y, t.m, 0)).getUTCDate())
   const targets = writesTo(st, sel, nextYear)
 
   const toggle = async (k: IcxJobKind, on: boolean) => {
@@ -289,7 +300,20 @@ export function IcxAutomationPage() {
     [
       'Schedule',
       <CalendarClock size={13} />,
-      isOn(sel) ? (sel === 'daily' ? `Every day at ${hourLabel(cfg.autoHour)} · the day before` : `Weekly at ${hourLabel(cfg.autoHour)} · 8th, 15th, 22nd, 1st`) : 'Off',
+      isOn(sel) ? (
+        sel === 'daily' ? (
+          `Every day at ${hourLabel(cfg.autoHour)} · the day before`
+        ) : dailyRows ? (
+          <>
+            Every day at {hourLabel(cfg.autoHour)} · the day before
+            <span className="block font-normal text-ink-3">Week check: 8th, 15th, 22nd, 1st</span>
+          </>
+        ) : (
+          `Weekly at ${hourLabel(cfg.autoHour)} · 8th, 15th, 22nd, 1st`
+        )
+      ) : (
+        'Off'
+      ),
     ],
     [
       'Reads from ICX',
@@ -299,7 +323,7 @@ export function IcxAutomationPage() {
           ? `${cfg.brands.length} brands · ${cfg.brands.map((b) => b.name).join(', ')}`
           : 'No brands yet'
         : cfg.teams.length
-          ? `${cfg.teams.map((t) => t.name).join(', ')} · matched by agent name`
+          ? `${cfg.teams.map((t) => t.name).join(', ')} · matched by agent name${dailyRows ? ' · same person in two teams added together' : ''}`
           : 'No teams yet',
     ],
     [
@@ -325,7 +349,11 @@ export function IcxAutomationPage() {
         <>
           {next.soon ? 'Today, at the next check' : `${fmtDay(next.day)}, ${hourLabel(cfg.autoHour)}`}
           <span className="block font-normal text-ink-3">
-            {next.date ? `writes ${next.date.d} ${MONTH_ABBR[next.date.m - 1]}` : next.week ? `writes ${MONTH_ABBR[next.week.m - 1]} Week ${next.week.w}` : ''}
+            {next.date
+              ? `writes ${next.date.d} ${MONTH_ABBR[next.date.m - 1]}${dailyRows && weekEnds(next.date) ? ' + checks that week' : ''}`
+              : next.week
+                ? `writes ${MONTH_ABBR[next.week.m - 1]} Week ${next.week.w}`
+                : ''}
           </span>
         </>
       ) : (
@@ -361,7 +389,9 @@ export function IcxAutomationPage() {
                     <span className={sel === k ? 'text-accent' : 'text-ink-3'}>{KIND_META[k].icon}</span>
                     <span className="min-w-0 flex-1">
                       <span className={clsx('block text-[13px] font-semibold', sel === k ? 'text-accent' : 'text-ink')}>{JOB_LABELS[k]}</span>
-                      <span className="block text-[11.5px] text-ink-3">{isOn(k) ? `${k === 'daily' ? 'Daily' : 'Weekly'} · ${hourLabel(cfg.autoHour)}` : 'Automatic run off'}</span>
+                      <span className="block text-[11.5px] text-ink-3">
+                        {isOn(k) ? `${k === 'daily' || skillDaily ? 'Daily' : 'Weekly'} · ${hourLabel(cfg.autoHour)}${k === 'skill' && skillDaily ? ' · week checks' : ''}` : 'Automatic run off'}
+                      </span>
                     </span>
                     {running ? STATUS_ICON.running : last ? STATUS_ICON[last.status] : <CircleDashed size={16} className="text-ink-3" />}
                   </button>
@@ -415,20 +445,27 @@ export function IcxAutomationPage() {
                 <span className="flex h-10 w-10 items-center justify-center rounded-[10px] bg-accent-soft text-accent">{KIND_META[sel].icon}</span>
                 <div>
                   <h2 className="text-base font-semibold text-ink">{JOB_LABELS[sel]}</h2>
-                  <p className="text-[13px] text-ink-3">{KIND_META[sel].desc}</p>
+                  <p className="text-[13px] text-ink-3">
+                    {dailyRows ? 'One row per agent per day (Total Chat, FRT, MRT, AHT, CSAT); each finished week is checked again before it is complete' : KIND_META[sel].desc}
+                  </p>
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="mr-1 flex items-center gap-2 text-[13px] text-ink-2">
                   Automatic <Switch on={isOn(sel)} busy={saving} label={`Automatic run of ${JOB_LABELS[sel]}`} onChange={(v) => void toggle(sel, v)} />
                 </span>
-                <Button disabled={busy || !canRun} onClick={() => setDialog({ kind: sel, mode: sel === 'daily' ? 'date' : 'month', dryRun: true })}>
+                <Button disabled={busy || !canRun} onClick={() => setDialog({ kind: sel, mode: sel === 'daily' || dailyRows ? 'date' : 'month', dryRun: true })}>
                   <Eye size={14} /> Test run
                 </Button>
                 <RunMenu
                   kind={sel}
+                  dailyRows={dailyRows}
                   disabled={busy || !canRun}
-                  onQuick={() => start(sel === 'daily' ? { kind: 'daily', mode: 'yesterday' } : { kind: 'skill', month: thisMonth().month }).catch(() => undefined)}
+                  onQuick={() =>
+                    start(
+                      sel === 'daily' ? { kind: 'daily', mode: 'yesterday' } : dailyRows ? { kind: 'skill', mode: 'date', date: thisMonth().yesterday } : { kind: 'skill', month: thisMonth().month },
+                    ).catch(() => undefined)
+                  }
                   onPick={(mode, dryRun) => setDialog({ kind: sel, mode, dryRun })}
                 />
               </div>
@@ -476,6 +513,8 @@ export function IcxAutomationPage() {
             </div>
           )}
 
+          {dailyRows && <WeeksCard st={st} />}
+
           <Card
             title="Runs"
             subtitle="The latest 10 runs · click a run to see each day or week"
@@ -500,7 +539,7 @@ export function IcxAutomationPage() {
         </div>
       </div>
 
-      {dialog && <RunDialog {...dialog} onClose={() => setDialog(null)} onStart={start} />}
+      {dialog && <RunDialog {...dialog} dailyRows={dialog.kind === 'skill' && dailyRows} onClose={() => setDialog(null)} onStart={start} />}
       {details && <DetailsModal job={details} onClose={() => setDetails(null)} />}
       {pop === 'settings' && <SettingsModal st={st} onChange={setSt} onClose={() => setPop(null)} />}
       {pop === 'login' && (
@@ -518,6 +557,77 @@ export function IcxAutomationPage() {
   )
 }
 
+/**
+ * Daily Skill report: this month's weeks. A week is complete only after its weekly check read every
+ * day again; each bar is a day (green = written, amber = could not be read, grey = not yet).
+ */
+function WeeksCard({ st }: { st: IcxStatus }) {
+  const now = taipeiNow()
+  // In the first week of a month the previous month's last week is still the one being checked.
+  const ref = now.d <= 7 ? new Date(Date.UTC(now.y, now.m - 1, 0)) : new Date(Date.UTC(now.y, now.m - 1, now.d))
+  const y = ref.getUTCFullYear()
+  const m = ref.getUTCMonth() + 1
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate()
+  const todayNum = now.y * 10000 + now.m * 100 + now.d
+  const units = st.history.filter((h) => h.kind === 'skill' && !h.dryRun).flatMap((h) => h.units.map((u) => ({ ...u, at: h.createdAt })))
+  const dayState = (d: number) => {
+    const date = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+    const us = units.filter((u) => u.key === `d:${date}` || u.key === `c:${date}`).sort((a, b) => b.at.localeCompare(a.at))
+    if (us.some((u) => u.state === 'ok' || u.state === 'warn')) return 'ok'
+    if (us.some((u) => u.state === 'failed')) return 'bad'
+    return 'none'
+  }
+  const weeks = [
+    [1, 7],
+    [8, 14],
+    [15, 21],
+    [22, last],
+  ].map(([a, b], i) => {
+    const w = units.filter((u) => u.key === `w:${y}-${m}-${i + 1}`).sort((x, z) => z.at.localeCompare(x.at))[0]
+    const days = Array.from({ length: b - a + 1 }, (_, k) => dayState(a + k))
+    const started = y * 10000 + m * 100 + a < todayNum
+    const ended = y * 10000 + m * 100 + b < todayNum
+    const status = w && (w.state === 'ok' || w.state === 'warn') ? 'complete' : w?.state === 'failed' ? 'open' : !started ? 'not' : ended ? 'check' : 'progress'
+    return { i: i + 1, a, b, days, status, text: w?.text }
+  })
+  const badge: Record<string, [string, 'good' | 'accent' | 'warn' | 'bad' | 'neutral']> = {
+    complete: ['Complete', 'good'],
+    open: ['Not complete', 'bad'],
+    check: ['Check waiting', 'warn'],
+    progress: ['In progress', 'accent'],
+    not: ['Not started', 'neutral'],
+  }
+  return (
+    <Card title={`${MONTH_FULL[m - 1]} ${y} · weeks`} subtitle="A week is complete only after every day was checked against ICX again">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {weeks.map((w) => (
+          <div key={w.i} className={clsx('rounded-[10px] border border-line px-3.5 py-3', w.status === 'progress' && 'ring-2 ring-accent-soft')}>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[13px] font-semibold text-ink">Week {w.i}</span>
+              <Badge tone={badge[w.status][1]}>{badge[w.status][0]}</Badge>
+            </div>
+            <div className="mt-0.5 text-xs text-ink-3">
+              {w.a}–{w.b} {MONTH_ABBR[m - 1]}
+            </div>
+            <div className="mt-2.5 flex gap-[3px]">
+              {w.days.map((d, k) => (
+                <i key={k} title={`${w.a + k} ${MONTH_ABBR[m - 1]}`} className={clsx('block h-2 flex-1 rounded-sm', d === 'ok' ? 'bg-good' : d === 'bad' ? 'bg-warn' : 'bg-line')} />
+              ))}
+            </div>
+            <div className="mt-2 text-xs text-ink-3">
+              {w.status === 'complete' || w.status === 'open'
+                ? w.text
+                : w.status === 'not'
+                  ? `Check on ${w.b === last ? `1 ${MONTH_ABBR[m % 12]}` : `${w.b + 1} ${MONTH_ABBR[m - 1]}`}`
+                  : `${w.days.filter((d) => d === 'ok').length} / ${w.days.length} days written`}
+            </div>
+          </div>
+        ))}
+      </div>
+    </Card>
+  )
+}
+
 function ConnRow({ ok, warn, title, text, action }: { ok: boolean; warn?: boolean; title: string; text: string; action: React.ReactNode }) {
   return (
     <div className="flex items-center gap-2.5 py-2.5 first:pt-0 last:pb-0">
@@ -531,7 +641,19 @@ function ConnRow({ ok, warn, title, text, action }: { ok: boolean; warn?: boolea
   )
 }
 
-function RunMenu({ kind, disabled, onQuick, onPick }: { kind: IcxJobKind; disabled: boolean; onQuick: () => void; onPick: (mode: 'date' | 'month', dryRun: boolean) => void }) {
+function RunMenu({
+  kind,
+  dailyRows,
+  disabled,
+  onQuick,
+  onPick,
+}: {
+  kind: IcxJobKind
+  dailyRows: boolean
+  disabled: boolean
+  onQuick: () => void
+  onPick: (mode: 'date' | 'month', dryRun: boolean) => void
+}) {
   const [open, setOpen] = useState(false)
   useEffect(() => {
     if (!open) return
@@ -556,7 +678,7 @@ function RunMenu({ kind, disabled, onQuick, onPick }: { kind: IcxJobKind; disabl
       </Button>
       {open && (
         <div className="absolute right-0 top-[calc(100%+4px)] z-30 w-56 rounded-xl border border-line bg-surface p-1 shadow-pop">
-          {kind === 'daily' ? (
+          {kind === 'daily' || dailyRows ? (
             <>
               <button className={item} onClick={onQuick}>
                 <Play size={14} className="text-ink-3" /> Yesterday ({yd.getUTCDate()} {MONTH_ABBR[yd.getUTCMonth()]})
@@ -565,7 +687,7 @@ function RunMenu({ kind, disabled, onQuick, onPick }: { kind: IcxJobKind; disabl
                 <CalendarDays size={14} className="text-ink-3" /> A date…
               </button>
               <button className={item} onClick={() => onPick('month', false)}>
-                <CalendarRange size={14} className="text-ink-3" /> A whole month…
+                <CalendarRange size={14} className="text-ink-3" /> {dailyRows ? 'A month (with week checks)…' : 'A whole month…'}
               </button>
             </>
           ) : (
@@ -579,7 +701,7 @@ function RunMenu({ kind, disabled, onQuick, onPick }: { kind: IcxJobKind; disabl
             </>
           )}
           <div className="my-1 border-t border-line" />
-          <button className={item} onClick={() => onPick(kind === 'daily' ? 'date' : 'month', true)}>
+          <button className={item} onClick={() => onPick(kind === 'daily' || dailyRows ? 'date' : 'month', true)}>
             <Eye size={14} className="text-ink-3" /> Test (no write)…
           </button>
         </div>
@@ -852,17 +974,20 @@ function RunDialog({
   kind,
   mode: initialMode,
   dryRun: initialDry,
+  dailyRows = false,
   onClose,
   onStart,
 }: {
   kind: IcxJobKind
   mode: 'date' | 'month'
+  dailyRows?: boolean
   dryRun: boolean
   onClose: () => void
   onStart: (b: Record<string, unknown>) => Promise<void>
 }) {
   const { month, yesterday } = thisMonth()
-  const [mode, setMode] = useState<'date' | 'month'>(kind === 'skill' ? 'month' : initialMode)
+  const [mode, setMode] = useState<'date' | 'month'>(kind === 'skill' && !dailyRows ? 'month' : initialMode)
+  const byDay = kind === 'daily' || dailyRows
   const [date, setDate] = useState(yesterday)
   const [m, setM] = useState(month)
   const [dryRun, setDryRun] = useState(initialDry)
@@ -875,7 +1000,7 @@ function RunDialog({
     setBusy(true)
     setErr(null)
     try {
-      await onStart(kind === 'daily' ? { kind, mode, date, month: m, dryRun } : { kind, month: m, skillTarget: target, force, dryRun })
+      await onStart(byDay ? { kind, mode, date, month: m, dryRun } : { kind, month: m, skillTarget: target, force, dryRun })
     } catch (e) {
       setErr(errText(e))
       setBusy(false)
@@ -897,17 +1022,17 @@ function RunDialog({
       }
     >
       <div className="space-y-4">
-        {kind === 'daily' && (
+        {byDay && (
           <Segmented
             value={mode}
             onChange={setMode}
             options={[
               { value: 'date', label: 'One date' },
-              { value: 'month', label: 'Whole month' },
+              { value: 'month', label: dailyRows ? 'Whole month + week checks' : 'Whole month' },
             ]}
           />
         )}
-        {kind === 'daily' && mode === 'date' ? (
+        {byDay && mode === 'date' ? (
           <Field label="Date">
             <input type="date" className={inputClass} value={date} max={yesterday} onChange={(e) => setDate(e.target.value)} />
           </Field>
@@ -915,13 +1040,17 @@ function RunDialog({
           <Field
             label="Month"
             hint={
-              kind === 'daily' ? 'The current month runs up to yesterday — today isn’t finished yet. Days run one at a time.' : 'Weeks: 1-7 / 8-14 / 15-21 / 22-end. Weeks not started yet are skipped.'
+              kind === 'daily'
+                ? 'The current month runs up to yesterday — today isn’t finished yet. Days run one at a time.'
+                : dailyRows
+                  ? 'Every finished day is read again and corrected; each finished week (1-7 / 8-14 / 15-21 / 22-end) is then completed. Today isn’t included.'
+                  : 'Weeks: 1-7 / 8-14 / 15-21 / 22-end. Weeks not started yet are skipped.'
             }
           >
             <input type="month" className={inputClass} value={m} max={month} onChange={(e) => setM(e.target.value)} />
           </Field>
         )}
-        {kind === 'skill' && (
+        {kind === 'skill' && !dailyRows && (
           <>
             <Field label="Write to">
               <Segmented
@@ -1360,6 +1489,7 @@ function DetailsModal({ job, onClose }: { job: IcxJobView; onClose: () => void }
   const show = (v: string | number | null, k: number) => {
     if (v === null || v === '') return '—'
     if (typeof v === 'number' && preview && preview.columns[k] === 'CSAT') return v < 1.5 ? `${(v * 100).toFixed(2)}%` : v.toFixed(2)
+    if (typeof v === 'number' && preview && ['FRT', 'MRT', 'AHT'].includes(preview.columns[k])) return `${Math.floor(v / 60)}m ${Math.round(v % 60)}s`
     return typeof v === 'number' ? v.toLocaleString('en-US') : v
   }
   return (
@@ -1378,6 +1508,40 @@ function DetailsModal({ job, onClose }: { job: IcxJobView; onClose: () => void }
           </li>
         ))}
       </ul>
+      {!!job.changes?.length && (
+        <div className="mb-4">
+          <p className="mb-2 text-xs text-ink-3">Changes written · old → new{(job.changeCount ?? 0) > job.changes.length ? ` (first ${job.changes.length} of ${job.changeCount})` : ''}</p>
+          <div className="overflow-x-auto rounded-lg border border-line">
+            <table className="w-full text-[12px]">
+              <thead className="bg-canvas">
+                <tr>
+                  {['Day', 'PSD-ID', 'Agent', 'Field', 'Sheet (old)', 'ICX (new)'].map((h) => (
+                    <th key={h} className="px-2 py-1.5 text-center font-medium text-ink-3">
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {job.changes.map((c, i) => (
+                  <tr key={i} className="border-t border-line">
+                    <td className="px-2 py-1 text-ink-2">
+                      {+c.date.slice(8)} {MONTH_ABBR[+c.date.slice(5, 7) - 1]}
+                    </td>
+                    <td className="px-2 py-1 text-ink-3">{c.id || '—'}</td>
+                    <td className="px-2 py-1 text-ink">{c.name}</td>
+                    <td className="px-2 py-1 text-ink-2">{c.field}</td>
+                    <td className="px-2 py-1 text-right tabular text-ink-3">{c.old === null ? '—' : typeof c.old === 'number' ? c.old.toLocaleString('en-US') : c.old}</td>
+                    <td className={clsx('px-2 py-1 text-right tabular font-medium', c.kind === 'changed' ? 'text-warn' : 'text-accent')}>
+                      {c.next === null ? '—' : typeof c.next === 'number' ? c.next.toLocaleString('en-US') : c.next}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
       {preview && (
         <>
           <p className="mb-2 text-xs text-ink-3">
@@ -1388,7 +1552,7 @@ function DetailsModal({ job, onClose }: { job: IcxJobView; onClose: () => void }
               <thead className="bg-canvas">
                 <tr>
                   <th className="px-2 py-1.5 text-center font-medium text-ink-3">Sheet</th>
-                  <th className="px-2 py-1.5 text-center font-medium text-ink-3">{job.kind === 'daily' ? 'Date' : 'Week'}</th>
+                  <th className="px-2 py-1.5 text-center font-medium text-ink-3">{job.kind === 'daily' || job.units.some((u) => /^[dc]:/.test(u.key)) ? 'Date' : 'Week'}</th>
                   <th className="px-2 py-1.5 text-center font-medium text-ink-3">{job.kind === 'daily' ? 'Brand' : 'Agent'}</th>
                   {preview.columns.map((c) => (
                     <th key={c} className="px-2 py-1.5 text-center font-medium text-ink-3">

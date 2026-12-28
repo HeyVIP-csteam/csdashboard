@@ -38,6 +38,16 @@ export function num(v: Cell): number | null {
   return pct ? n / 100 : n
 }
 
+/**
+ * One spelling for a PSD-ID: upper case, no spaces, a dash between letters and digits.
+ * "AB 12345", "ab-12345" and "XY - 0001" become "AB-12345" and "XY-0001"; anything else is kept, trimmed.
+ */
+export function normId(v: Cell): string {
+  const s = text(v).toUpperCase().replace(/\s+/g, '')
+  const m = s.match(/^([A-Z]+)-?(\d+)$/)
+  return m ? `${m[1]}-${m[2]}` : s
+}
+
 /** Seconds from "1m 17s", "2h 3m", "0:01:17", "01:17", or a plain number of seconds. */
 export function duration(v: Cell): number | null {
   if (typeof v === 'number') {
@@ -160,9 +170,10 @@ export function parseSkillTab(rows: Rows, year: number, month: number, team: Age
   const out: AgentWeekly[] = []
   let csatAbove = 0
   for (const r of rows.slice(h + 2)) {
-    const id = text(r[0])
-    if (!id) break
-    if (/^(monthly|weekly)$/i.test(id)) break
+    const raw = text(r[0])
+    if (!raw) break
+    if (/^(monthly|weekly)$/i.test(raw)) break
+    const id = normId(raw)
     const name = text(r[1])
     for (const w of weeks) {
       const chats = w.fields.chats === undefined ? null : num(r[w.fields.chats])
@@ -191,6 +202,191 @@ export function parseSkillTab(rows: Rows, year: number, month: number, team: Age
   return { rows: out, warnings }
 }
 
+// ------------------------------------------------------------------ daily skill report (2027 layout)
+
+/** Row index of each day block header ("Date", "PSD-ID", …) in a 2027 Daily Skill month tab. */
+function dayBlockHeaders(rows: Rows): number[] {
+  const out: number[] = []
+  rows.forEach((r, i) => {
+    if (norm(r[0]) === 'date' && norm(r[1]).startsWith('psd')) out.push(i)
+  })
+  return out
+}
+
+/** A 2027 "DAILY SKILL REPORT" month tab: one block per day with a row per agent. */
+export function isDailySkillTab(rows: Rows): boolean {
+  return dayBlockHeaders(rows).length >= 2
+}
+
+/** "CX" → Internal, "INDIA" → Outsource (the Team column of the Total Summary). */
+export function teamFromSheet(v: Cell): AgentTeam | null {
+  const t = norm(v)
+  if (t === 'cx' || t === 'internal') return 'Internal'
+  if (t === 'india' || t === 'outsource') return 'Outsource'
+  return null
+}
+
+/** "Staff name (Cs Name)", or just one of them when they are the same. */
+export function agentDisplayName(staff: Cell, cs: Cell): string {
+  const a = text(staff).replace(/\s+/g, ' ')
+  const b = text(cs).replace(/\s+/g, ' ')
+  if (!a) return b
+  if (!b || a.toLowerCase() === b.toLowerCase()) return a
+  return `${a} (${b})`
+}
+
+export interface DailySkillRow {
+  date: string
+  agentId: string
+  agentName: string
+  team: AgentTeam
+  chats: number
+  frtSec: number | null
+  mrtSec: number | null
+  ahtSec: number | null
+  csatRate: number | null
+}
+
+/**
+ * "DAILY SKILL REPORT" 2027: rows 4–34 list the agents (PSD-ID, Staff name, Cs Name, Team);
+ * below, one block per day ("Date | PSD-ID | STAFF NAME | Cs Name | Team | Total Chat | FRT | MRT |
+ * AHT | CSAT …", then one row per agent, then "Day N Total"). FRT / MRT / AHT are seconds and CSAT
+ * a share (0.92 = 92%). Days with no chats are left out; nothing is guessed.
+ */
+export function parseDailySkillTab(rows: Rows, year: number, month: number): ParseResult<DailySkillRow> {
+  const warnings: string[] = []
+  const label = MONTHS[month - 1]
+  const heads = dayBlockHeaders(rows)
+  if (!heads.length) return { rows: [], warnings: [`${label}: day blocks (Date, PSD-ID, …) not found`] }
+
+  // Team and names of each agent, from the list at the top (rows 4–34 = the Total Summary).
+  const people = new Map<string, { staff: string; cs: string; team: AgentTeam | null }>()
+  for (const r of rows.slice(0, heads[0])) {
+    const id = normId(r[0])
+    if (!/^[A-Z]+-\d+$/.test(id)) continue
+    people.set(id, { staff: text(r[1]), cs: text(r[2]), team: teamFromSheet(r[3]) })
+  }
+
+  const last = daysIn(year, month)
+  const out: DailySkillRow[] = []
+  let noTeam = 0
+  let csatAbove = 0
+  const noId = new Set<string>()
+  heads.forEach((h, bi) => {
+    const hd = rows[h].map(norm)
+    const at = (pred: (s: string) => boolean) => hd.findIndex(pred)
+    const c = {
+      date: 0,
+      id: 1,
+      staff: at((s) => s.startsWith('staff')),
+      cs: at((s) => s === 'cs name'),
+      team: at((s) => s === 'team'),
+      chats: at((s) => s === 'total chat'),
+      frt: at((s) => s === 'frt'),
+      mrt: at((s) => s === 'mrt'),
+      aht: at((s) => s === 'aht'),
+      csat: at((s) => s === 'csat'),
+    }
+    const end = heads[bi + 1] ?? rows.length
+    for (const r of rows.slice(h + 1, end)) {
+      if (/^day\s*\d+\s*total$/i.test(text(r[3])) || /^day\s*\d+\s*total$/i.test(text(r[c.cs]))) break
+      const dm = text(r[c.date]).match(/(\d{1,2})\s*$/)
+      const cs = c.cs < 0 ? '' : text(r[c.cs])
+      const id = normId(r[c.id])
+      if (!id && !cs) continue
+      const chats = c.chats < 0 ? null : num(r[c.chats])
+      if (!chats) continue // no chats that day: nothing to measure
+      if (!dm || +dm[1] < 1 || +dm[1] > last) continue
+      if (!id) {
+        noId.add(cs)
+        continue
+      }
+      const who = people.get(id)
+      const team = (c.team < 0 ? null : teamFromSheet(r[c.team])) ?? who?.team ?? null
+      if (!team) {
+        noTeam++
+        continue
+      }
+      const sec = (k: number) => {
+        if (k < 0) return null
+        const v = num(r[k])
+        return v === null || v <= 0 ? null : v
+      }
+      const csat = c.csat < 0 ? null : num(r[c.csat])
+      if (csat !== null && csat > 1) csatAbove++
+      out.push({
+        date: isoDate(year, month, +dm[1]),
+        agentId: id,
+        agentName: agentDisplayName(who?.staff || (c.staff < 0 ? '' : r[c.staff]), who?.cs || cs),
+        team,
+        chats,
+        frtSec: sec(c.frt),
+        mrtSec: sec(c.mrt),
+        ahtSec: sec(c.aht),
+        csatRate: csat,
+      })
+    }
+  })
+  if (noId.size) warnings.push(`${label}: ${noId.size} Cs Name(s) not in the Total Summary, so no PSD-ID: ${[...noId].slice(0, 5).join(', ')}`)
+  if (noTeam) warnings.push(`${label}: ${noTeam} row(s) without a Team (CX / INDIA) were skipped`)
+  if (csatAbove) warnings.push(`${label}: ${csatAbove} CSAT value(s) above 100% in the sheet`)
+  return { rows: out, warnings }
+}
+
+/**
+ * Daily rows → the same weekly rows as the 2026 Skill report (1–7, 8–14, 15–21, 22–end), so every
+ * page works the same for both years. Chats are added; FRT / MRT / AHT and CSAT are averaged weighted
+ * by chats over the days that have a value.
+ */
+export function dailyToWeekly(days: DailySkillRow[]): AgentWeekly[] {
+  type Acc = { first: DailySkillRow; y: number; m: number; w: number; chats: number; s: Record<string, number>; wt: Record<string, number> }
+  const acc = new Map<string, Acc>()
+  for (const d of days) {
+    const [y, m, day] = d.date.split('-').map(Number)
+    const w = day <= 7 ? 1 : day <= 14 ? 2 : day <= 21 ? 3 : 4
+    const key = `${d.team}|${d.agentId}|${y}-${m}-${w}`
+    let a = acc.get(key)
+    if (!a) acc.set(key, (a = { first: d, y, m, w, chats: 0, s: {}, wt: {} }))
+    a.chats += d.chats
+    for (const f of ['frtSec', 'mrtSec', 'ahtSec', 'csatRate'] as const) {
+      const v = d[f]
+      if (v === null) continue
+      a.s[f] = (a.s[f] ?? 0) + v * d.chats
+      a.wt[f] = (a.wt[f] ?? 0) + d.chats
+    }
+  }
+  const avg = (a: Acc, f: string) => (a.wt[f] ? a.s[f] / a.wt[f] : null)
+  return [...acc.values()].map((a) => {
+    const start = [1, 8, 15, 22][a.w - 1]
+    const end = a.w === 4 ? daysIn(a.y, a.m) : start + 6
+    return {
+      month: `${a.y}-${pad(a.m)}`,
+      weekIndex: a.w,
+      weekStart: isoDate(a.y, a.m, start),
+      weekEnd: isoDate(a.y, a.m, end),
+      agentId: a.first.agentId,
+      agentName: a.first.agentName,
+      team: a.first.team,
+      chats: a.chats,
+      frtSec: avg(a, 'frtSec'),
+      mrtSec: avg(a, 'mrtSec'),
+      ahtSec: avg(a, 'ahtSec'),
+      csatRate: avg(a, 'csatRate'),
+    }
+  })
+}
+
+/** Mistake report "Dropdown" tab: Employee Name → PSD-ID (columns A and B). */
+export function parseDropdown(rows: Rows): Map<string, string> {
+  const map = new Map<string, string>()
+  for (const r of rows.slice(1)) {
+    const id = normId(r[0])
+    const name = norm(r[1])
+    if (id && name && /^[A-Z]+-\d+$/.test(id) && !map.has(name)) map.set(name, id)
+  }
+  return map
+}
+
 // ------------------------------------------------------------------ mistake report
 
 const TYPE_LOOKUP = new Map(MISTAKE_TYPES.map((t) => [t.toLowerCase().replace(/\s+/g, ' '), t]))
@@ -200,7 +396,7 @@ const TYPE_LOOKUP = new Map(MISTAKE_TYPES.map((t) => [t.toLowerCase().replace(/\
  * Detailed Remark, PIC) and one row per finding. The summary table to the right
  * has no CS Name and is skipped.
  */
-export function parseMistakeTab(rows: Rows, year: number, month: number, team: AgentTeam, sourceId: string): ParseResult<QaMistake> {
+export function parseMistakeTab(rows: Rows, year: number, month: number, team: AgentTeam, sourceId: string, idByName?: Map<string, string>): ParseResult<QaMistake> {
   const warnings: string[] = []
   const label = MONTHS[month - 1]
   const h = rows.findIndex((r) => r.some((c) => norm(c) === 'date') && r.some((c) => norm(c) === 'cs name'))
@@ -237,7 +433,7 @@ export function parseMistakeTab(rows: Rows, year: number, month: number, team: A
       id: `${sourceId}:${label}:${h + 2 + i}`,
       date: isoDate(year, d.m, day),
       agentName: name,
-      agentId: null,
+      agentId: idByName?.get(norm(name)) ?? null,
       type: type ?? (rawType || 'Unspecified'),
       chatRef: c.chat < 0 ? null : text(r[c.chat]) || null,
       remark: c.remark < 0 ? null : text(r[c.remark]).slice(0, 400) || null,

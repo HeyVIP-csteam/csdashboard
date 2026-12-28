@@ -160,6 +160,7 @@ const cardClass = 'flex flex-col gap-3.5 rounded-2xl border border-line bg-surfa
 
 function SourceCard({ s, client, onSaved, onRemoved }: { s: DataSource; client: Client | null; onSaved: (s: DataSource) => void; onRemoved: () => void }) {
   const team = s.team ?? 'all'
+  const daily = s.kind === 'skill_report' && s.layout === 'daily'
   const st = STATUS[s.status]
   const [editing, setEditing] = useState(false)
   const [link, setLink] = useState('')
@@ -217,11 +218,17 @@ function SourceCard({ s, client, onSaved, onRemoved }: { s: DataSource; client: 
       </div>
 
       <div>
-        <div className="text-[15px] font-semibold text-ink">{SOURCE_KINDS[s.kind].label}</div>
+        <div className="text-[15px] font-semibold text-ink">{daily ? 'Daily Skill report' : SOURCE_KINDS[s.kind].label}</div>
         <div className="mt-1.5 flex items-center gap-2">
-          <TeamPill team={team} />
+          {daily ? <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent">Team from sheet</span> : <TeamPill team={team} />}
           <span className="text-xs font-medium text-ink-2">{s.year}</span>
+          {daily && <span className="text-[11px] text-ink-3">daily rows</span>}
         </div>
+        {daily && s.summary && (
+          <p className="mt-1.5 text-xs text-ink-2">
+            {s.summary.agents} agents · {s.summary.internal} Internal (CX) · {s.summary.outsource} Outsource (INDIA) · {s.summary.days} {s.summary.days === 1 ? 'day' : 'days'}
+          </p>
+        )}
       </div>
 
       {editing ? (
@@ -432,6 +439,7 @@ function AddCard({ client, team: presetTeam, year: presetYear, onSaved }: { clie
           ))}
         </select>
       </label>
+      {kind === 'skill_report' && <p className="-mt-1 text-[11px] text-ink-3">2027 DAILY SKILL REPORT: choose All teams — its Team column (CX / INDIA) decides Internal or Outsource.</p>}
       <div className="grid grid-cols-[1fr_88px] gap-2">
         <label className="block text-xs font-medium text-ink-2">
           Team

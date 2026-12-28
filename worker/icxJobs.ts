@@ -38,6 +38,11 @@ import {
   weekSpan,
   ymd,
   addDays,
+  dayBlocks,
+  matchIcxToSheet,
+  FIELD_TOTAL_CHAT,
+  type IcxChange,
+  type SheetAgent,
   type IcxConfig,
   type IcxJobKind,
   type IcxJobStatus,
@@ -53,6 +58,7 @@ import type { Env } from './env'
 import { GoogleApiError, GoogleConfigError, batchGetValues, batchUpdateValues, getSheetTabs, setNumberFormats, type SheetCell } from './google'
 import { IcxError, fetchLeaderboard, fetchOverview, getToken, putSetting, slim } from './icxClient'
 import { syncSource } from './sync'
+import { normId } from '../shared/parsers'
 
 // ─────────────────────────── state ───────────────────────────
 
@@ -88,8 +94,41 @@ interface SkillUnit extends IcxUnitView {
   approx?: string[]
 }
 
+/** Daily Skill report (2027 layout): one day written (or, in a weekly check, read again and corrected). */
+interface DayRowsUnit extends IcxUnitView {
+  mode: 'day'
+  date: string
+  /** Part of a weekly check: compare with the sheet and correct */
+  check: boolean
+  week: string // "y-m-w"
+  groups?: string[]
+  gi?: number
+  agentsBy?: Record<string, LeaderboardAgent[]>
+  tries?: number
+  rounds?: number
+  retryAt?: string
+  /** Chats of every ICX agent that day (for the whole-week check) */
+  icxTotal?: number
+}
+
+/** Daily Skill report: the week is complete once every day was checked; ICX's whole-week total is compared. */
+interface WeekDoneUnit extends IcxUnitView {
+  mode: 'weekdone'
+  y: number
+  m: number
+  w: number
+  week: string
+  gi?: number
+  wholeTotal?: number
+  skippedWhole?: boolean
+}
+
+type AnyUnit = DailyUnit | SkillUnit | DayRowsUnit | WeekDoneUnit
+
 interface JobState {
-  units: (DailyUnit | SkillUnit)[]
+  units: AnyUnit[]
+  changes?: IcxChange[]
+  changeCount?: number
   skillTarget?: IcxSkillTarget
   written: string[]
   synced: boolean
@@ -121,6 +160,10 @@ export interface Runtime {
   /** First day / week waiting because its year's Google Sheet is not connected */
   waitingDaily?: string | null
   waitingWeek?: string | null
+  /** Daily Skill report: last day the automatic run has written */
+  lastAutoSkillDay?: string | null
+  /** Daily Skill report: weeks whose check did not complete, checked again by the next automatic run */
+  openWeeks?: string[]
   lastCronAt: string | null
 }
 
@@ -170,6 +213,8 @@ function toView(row: JobRow, withPreview = false): IcxJobView {
     units: st.units.map((u) => ({ key: u.key, label: u.label, state: u.state, text: u.text, failedBrands: (u as DailyUnit).failedBrands, retryAt: (u as SkillUnit).retryAt })),
     message: row.message,
     preview: withPreview ? st.preview : undefined,
+    changes: withPreview ? st.changes : undefined,
+    changeCount: st.changeCount,
     createdAt: row.created_at,
     finishedAt: row.finished_at,
     createdBy: row.created_by,
@@ -202,12 +247,49 @@ export interface NewJob {
   onlyBrands?: Record<string, string[]>
   weeks?: { y: number; m: number; w: number; force: boolean }[]
   skillTarget?: IcxSkillTarget
+  /** Daily Skill report: day writes and weekly checks (see dayUnits / weekCheckUnits) */
+  units?: AnyUnit[]
   createdBy: string | null
 }
 
+const wkOf = (y: number, m: number, d: number) => `${y}-${m}-${d <= 7 ? 1 : d <= 14 ? 2 : d <= 21 ? 3 : 4}`
+
+/** Daily Skill report: write these days. */
+export function dayUnits(dates: string[]): DayRowsUnit[] {
+  return dates.map((date) => {
+    const t = parseYmd(date)!
+    return { key: `d:${date}`, mode: 'day', date, check: false, week: wkOf(t.y, t.m, t.d), label: `${MONTH_ABBR[t.m - 1]} ${t.d}`, state: 'waiting', text: 'waiting' }
+  })
+}
+
+/** Daily Skill report: weekly check — read every day of the week again, fill / correct, then complete the week. */
+export function weekCheckUnits(y: number, m: number, w: number, upTo?: Ymd): AnyUnit[] {
+  const r = weekRanges(y, m)[w - 1]
+  const last = upTo && upTo.y === y && upTo.m === m ? Math.min(r.end, upTo.d) : r.end
+  const days: AnyUnit[] = []
+  for (let d = r.start; d <= last; d++) {
+    const date = ymd(y, m, d)
+    days.push({ key: `c:${date}`, mode: 'day', date, check: true, week: `${y}-${m}-${w}`, label: `${MONTH_ABBR[m - 1]} ${d} · check`, state: 'waiting', text: 'waiting' } as DayRowsUnit)
+  }
+  if (last === r.end)
+    days.push({
+      key: `w:${y}-${m}-${w}`,
+      mode: 'weekdone',
+      y,
+      m,
+      w,
+      week: `${y}-${m}-${w}`,
+      label: `${MONTH_ABBR[m - 1]} Week ${w} (${r.start}-${r.end}) complete`,
+      state: 'waiting',
+      text: 'waiting',
+    } as WeekDoneUnit)
+  return days
+}
+
 export async function createJob(env: Env, j: NewJob): Promise<IcxJobView> {
-  const units: (DailyUnit | SkillUnit)[] =
-    j.kind === 'daily'
+  const units: AnyUnit[] = j.units
+    ? j.units
+    : j.kind === 'daily'
       ? (j.dates ?? []).map((date) => {
           const t = parseYmd(date)!
           const only = j.onlyBrands?.[date]
@@ -264,7 +346,10 @@ const parseWeekKey = (s: string | null) => {
  * a new year needs the same ones before anything is written for it.
  */
 async function skillGroups(env: Env): Promise<string[]> {
-  const { results } = await env.DB.prepare("SELECT DISTINCT team FROM data_sources WHERE enabled = 1 AND kind = 'skill_report'").all<{ team: string }>()
+  // Daily Skill reports (2027 layout) cover every team in one sheet and are not counted here.
+  const { results } = await env.DB.prepare(
+    "SELECT DISTINCT s.team FROM data_sources s LEFT JOIN source_data d ON d.source_id = s.id WHERE s.enabled = 1 AND s.kind = 'skill_report' AND COALESCE(json_extract(d.rows_json, '$.layout'), 'weekly') != 'daily'",
+  ).all<{ team: string }>()
   const teams = results.map((r) => r.team)
   return teams.includes('all') ? ['all'] : teams
 }
@@ -273,6 +358,7 @@ async function skillGroups(env: Env): Promise<string[]> {
 async function sheetsConnected(env: Env, _cfg: IcxConfig, kind: IcxJobKind, year: number): Promise<boolean> {
   const targets = await targetsFor(env, kind, year)
   if (kind === 'daily') return targets.length > 0
+  if (targets.length && (await yearLayout(env, year)) === 'daily') return true
   const have = new Set(targets.map((t) => t.team))
   return targets.length > 0 && (have.has('all') || (await skillGroups(env)).every((g) => have.has(g)))
 }
@@ -297,7 +383,7 @@ export async function startAutoRunIfDue(env: Env, at = new Date()): Promise<stri
   const y2 = addDays(now, -2)
   const off: Partial<Runtime> = {}
   if (!cfg.autoEnabled || !cfg.autoDaily) Object.assign(off, { lastAutoDaily: ymd(y2.y, y2.m, y2.d), waitingDaily: null })
-  if (!cfg.autoEnabled || !cfg.autoSkill) Object.assign(off, { lastAutoWeek: weekKey(prevWeek(lastFinishedWeek(now))), waitingWeek: null })
+  if (!cfg.autoEnabled || !cfg.autoSkill) Object.assign(off, { lastAutoWeek: weekKey(prevWeek(lastFinishedWeek(now))), waitingWeek: null, lastAutoSkillDay: ymd(y2.y, y2.m, y2.d), openWeeks: [] })
   if (!cfg.autoEnabled) {
     await saveRuntime(env, off) // lastAutoDate is not set, so switching on later today still runs today
     return []
@@ -351,13 +437,63 @@ export async function startAutoRunIfDue(env: Env, at = new Date()): Promise<stri
       }
       ready.push(wk)
     }
-    if (ready.length) {
-      const r = weekRanges(ready[0].y, ready[0].m)[ready[0].w - 1]
-      const label = ready.length === 1 ? `${MONTH_ABBR[ready[0].m - 1]} Week ${ready[0].w} (${r.start}-${r.end}), ${ready[0].y}` : `${ready.length} weeks (catching up)`
-      started.push((await createJob(env, { kind: 'skill', trigger: 'auto', dryRun: false, label, weeks: ready.map((w) => ({ ...w, force: true })), skillTarget: 'both', createdBy: null })).id)
-      patch.lastAutoWeek = weekKey(ready.at(-1)!)
+    // 2026 sheets keep the weekly write; a year with the Daily Skill report (2027) gets daily rows + weekly checks.
+    const layouts = new Map<number, 'daily' | 'weekly' | null>()
+    const layoutOf = async (y: number) => {
+      if (!layouts.has(y)) layouts.set(y, await yearLayout(env, y))
+      return layouts.get(y)
     }
+    const weekly: typeof ready = []
+    const checks: typeof ready = []
+    for (const wk of ready) ((await layoutOf(wk.y)) === 'daily' ? checks : weekly).push(wk)
+    if (weekly.length) {
+      const r = weekRanges(weekly[0].y, weekly[0].m)[weekly[0].w - 1]
+      const label = weekly.length === 1 ? `${MONTH_ABBR[weekly[0].m - 1]} Week ${weekly[0].w} (${r.start}-${r.end}), ${weekly[0].y}` : `${weekly.length} weeks (catching up)`
+      started.push((await createJob(env, { kind: 'skill', trigger: 'auto', dryRun: false, label, weeks: weekly.map((w) => ({ ...w, force: true })), skillTarget: 'both', createdBy: null })).id)
+    }
+    if (ready.length) patch.lastAutoWeek = weekKey(ready.at(-1)!)
     patch.waitingWeek = waiting
+
+    // Daily Skill report: yesterday (and any day missed since the last run, up to 31), plus the weekly checks.
+    const yesterday = addDays(now, -1)
+    const days: string[] = []
+    for (let i = MAX_CATCH_UP_DAYS - 1; i >= 0; i--) {
+      const t = addDays(yesterday, -i)
+      const d = ymd(t.y, t.m, t.d)
+      if (rt.lastAutoSkillDay ? d <= rt.lastAutoSkillDay : i > 0) continue
+      const lay = await layoutOf(t.y)
+      if (lay === 'weekly') continue // that year's sheet is the weekly layout (written by week above)
+      if (lay === null) {
+        // no Skill report connected for this year yet: this day and the ones after wait for it
+        if (!days.length)
+          patch.lastAutoSkillDay =
+            rt.lastAutoSkillDay ??
+            (() => {
+              const p = addDays(t, -1)
+              return ymd(p.y, p.m, p.d)
+            })()
+        break
+      }
+      days.push(d)
+    }
+    const open = (rt.openWeeks ?? []).map(parseWeekKey).filter((k): k is { y: number; m: number; w: number } => !!k)
+    const allChecks = [...open, ...checks].filter((k, i, a) => a.findIndex((x) => weekKey(x) === weekKey(k)) === i)
+    const units: AnyUnit[] = allChecks.flatMap((k) => weekCheckUnits(k.y, k.m, k.w))
+    const checked = new Set(units.map((u) => (u as DayRowsUnit).date).filter(Boolean))
+    const plain = days.filter((d) => !checked.has(d))
+    units.unshift(...dayUnits(plain))
+    if (units.length) {
+      const one = plain.length === 1 && !allChecks.length
+      const t = parseYmd(plain[0] ?? '')
+      const wkLabel = allChecks.map((k) => `${MONTH_ABBR[k.m - 1]} Week ${k.w} check`).join(', ')
+      const label =
+        one && t
+          ? `${MONTH_ABBR[t.m - 1]} ${t.d}, ${t.y}`
+          : [plain.length ? (plain.length === 1 && t ? `${MONTH_ABBR[t.m - 1]} ${t.d}` : `${plain.length} days`) : '', wkLabel].filter(Boolean).join(' + ')
+      started.push((await createJob(env, { kind: 'skill', trigger: 'auto', dryRun: false, label, units, createdBy: null })).id)
+      patch.openWeeks = (rt.openWeeks ?? []).filter((k) => !allChecks.some((x) => weekKey(x) === k))
+    }
+    if (days.length) patch.lastAutoSkillDay = days.at(-1)!
   }
   await saveRuntime(env, patch)
   return started
@@ -799,6 +935,331 @@ async function runSkillUnit(env: Env, cfg: IcxConfig, st: JobState, u: SkillUnit
   }
 }
 
+// ─────────────────────────── Daily Skill report (2027 layout) ───────────────────────────
+
+/** Is this Skill report the 2027 Daily Skill layout (a block per day with "Date | PSD-ID | …")? */
+export async function isDailyLayout(env: Env, spreadsheetId: string, m = 1): Promise<boolean> {
+  const meta = await getSheetTabs(env.GOOGLE_SA_KEY, spreadsheetId)
+  const tab = findSkillMonthTab(
+    meta.tabs.map((x) => x.title),
+    m,
+  )
+  if (!tab) return false
+  const [v] = await batchGetValues(env.GOOGLE_SA_KEY, spreadsheetId, [`${quote(tab)}!A30:B120`])
+  return (
+    ((v?.values ?? []) as unknown[][]).filter(
+      (r) =>
+        String(r[0] ?? '')
+          .trim()
+          .toLowerCase() === 'date' &&
+        String(r[1] ?? '')
+          .trim()
+          .toLowerCase()
+          .startsWith('psd'),
+    ).length >= 2
+  )
+}
+
+/** Layout of a year's Skill report(s): from the last sync when there is one, else read from the sheet. */
+export async function yearLayout(env: Env, year: number): Promise<'daily' | 'weekly' | null> {
+  const targets = await targetsFor(env, 'skill', year)
+  if (!targets.length) return null
+  for (const t of targets) {
+    const r = await env.DB.prepare("SELECT json_extract(rows_json, '$.layout') AS layout FROM source_data WHERE source_id = ?").bind(t.id).first<{ layout: string | null }>()
+    if (r?.layout === 'daily') return 'daily'
+    if (r?.layout === 'weekly') continue
+    try {
+      if (await isDailyLayout(env, t.spreadsheet_id)) return 'daily'
+    } catch {
+      /* unreadable now: treated as the weekly layout */
+    }
+  }
+  return 'weekly'
+}
+
+async function dailyTargets(env: Env, year: number): Promise<TargetSource[]> {
+  const out: TargetSource[] = []
+  for (const t of await targetsFor(env, 'skill', year)) {
+    const r = await env.DB.prepare("SELECT json_extract(rows_json, '$.layout') AS layout FROM source_data WHERE source_id = ?").bind(t.id).first<{ layout: string | null }>()
+    if (r?.layout === 'daily' || (r?.layout !== 'weekly' && (await isDailyLayout(env, t.spreadsheet_id).catch(() => false)))) out.push(t)
+  }
+  return out
+}
+
+const FIELDS5 = ['Total Chat', 'FRT', 'MRT', 'AHT', 'CSAT'] as const
+const MAX_CHANGES = 400
+const cellNum = (v: unknown): number | null => {
+  if (v === '' || v === null || v === undefined) return null
+  const n = Number(v)
+  return Number.isFinite(n) ? n : null
+}
+const same = (a: number | null, b: number | null, f: string) => (a === null || b === null ? a === b : f === 'CSAT' ? Math.abs(a - b) < 0.00005 : Math.abs(a - b) < 0.5)
+const show = (v: number | null, f: string) => (v === null ? null : f === 'CSAT' ? `${(v * 100).toFixed(2)}%` : f === 'Total Chat' ? v : secToText(v))
+
+async function loadDayFromIcx(env: Env, cfg: IcxConfig, group: string, start: string, end: string): Promise<LeaderboardAgent[]> {
+  const gcfg: IcxConfig = { ...cfg, teams: cfg.teams.filter((t) => t.id === group) }
+  const load = async (force: boolean) => slim(await fetchLeaderboard(gcfg, await getToken(env, cfg, force), start, end))
+  try {
+    return await load(false)
+  } catch (e) {
+    if (!(e instanceof IcxError && e.kind === 'auth')) throw e
+    return load(true)
+  }
+}
+
+async function runDayRowsUnit(env: Env, cfg: IcxConfig, st: JobState, u: DayRowsUnit, dryRun: boolean): Promise<void> {
+  const t = parseYmd(u.date)!
+  if (!u.groups) {
+    if (!(await dailyTargets(env, t.y)).length) {
+      u.state = 'failed'
+      u.text = `${t.y} Daily Skill report not connected — add it in Data Sources. Nothing was written.`
+      return
+    }
+    u.groups = cfg.teams.map((x) => x.id)
+    u.gi = 0
+    u.agentsBy = {}
+    u.tries = 0
+  }
+  const teamName = (id: string) => cfg.teams.find((x) => x.id === id)?.name ?? 'Team'
+
+  // 1. Read the day from ICX, one team per step (each team is one request, well under ICX's 30 s).
+  if ((u.gi ?? 0) < u.groups.length) {
+    const group = u.groups[u.gi ?? 0]
+    if (u.tries) await sleep(DAY_WAITS[u.tries] ?? 30000)
+    try {
+      u.agentsBy![group] = await loadDayFromIcx(env, cfg, group, u.date, u.date)
+      u.gi = (u.gi ?? 0) + 1
+      u.tries = 0
+    } catch (e) {
+      if (!(e instanceof IcxError && (e.kind === 'timeout' || e.kind === 'busy'))) throw e
+      u.tries = (u.tries ?? 0) + 1
+      if (u.tries < DAY_TRIES) {
+        u.state = 'running'
+        u.text = `${teamName(group)} team: ICX slow (try ${u.tries}/${DAY_TRIES}) — trying again`
+        return
+      }
+      u.rounds = (u.rounds ?? 0) + 1
+      if (u.rounds >= PAUSE_ROUNDS) {
+        u.state = 'failed'
+        u.text = `ICX kept timing out (over 30 s, ${PAUSE_ROUNDS} rounds) — nothing written for this day${u.check ? '; the week stays open' : ''}`
+        return
+      }
+      u.tries = 0
+      u.retryAt = new Date(Date.now() + PAUSE_MS).toISOString()
+      u.state = 'waiting'
+      u.text = `ICX is busy — trying again at ${new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(Date.parse(u.retryAt)))} (round ${u.rounds + 1} of ${PAUSE_ROUNDS})`
+      return
+    }
+    if (u.gi < u.groups.length) {
+      u.state = 'running'
+      u.text = `${teamName(group)} team read · reading ${teamName(u.groups[u.gi])} team…`
+      return
+    }
+  }
+
+  // 2. Match ICX agents to the Total Summary by name; one person in two ICX teams is added together.
+  const icx = u.groups.flatMap((g) => (u.agentsBy![g] ?? []).map((a) => ({ a, g })))
+  u.icxTotal = icx.reduce((n, x) => n + (Number(x.a[FIELD_TOTAL_CHAT]) || 0), 0)
+  const parts: string[] = []
+  let warn = false
+  let written = 0
+  let changed = 0
+  let filled = 0
+  for (const src of await dailyTargets(env, t.y)) {
+    const meta = await getSheetTabs(env.GOOGLE_SA_KEY, src.spreadsheet_id)
+    const tab = findSkillMonthTab(
+      meta.tabs.map((x) => x.title),
+      t.m,
+    )
+    if (!tab) throw new IcxError(`Month tab "${MONTH_ABBR[t.m - 1]}" not found in ${src.name}.`, 'sheet')
+    const [list, colsAD] = await batchGetValues(env.GOOGLE_SA_KEY, src.spreadsheet_id, [`${quote(tab)}!A4:D34`, `${quote(tab)}!A1:E1300`])
+    const agents: SheetAgent[] = ((list?.values ?? []) as unknown[][])
+      .map((r) => ({ id: String(r[0] ?? '').trim(), staff: String(r[1] ?? '').trim(), cs: String(r[2] ?? '').trim(), team: String(r[3] ?? '').trim() }))
+      .filter((a) => a.id && a.cs)
+    const ad = (colsAD?.values ?? []) as unknown[][]
+    const block = dayBlocks(
+      ad.map((r) => r[0]),
+      ad.map((r) => r[3]),
+    ).find((b) => b.day === t.d)
+    if (!block) throw new IcxError(`Day ${t.d} block not found in tab ${tab} of ${src.name}.`, 'sheet')
+    const label = String(ad[block.first - 1]?.[0] ?? '')
+    if (label && !new RegExp(`\\b${t.d}\\s*$`).test(label)) throw new IcxError(`Tab ${tab} of ${src.name}: the Day ${t.d} block starts with "${label}". Check the day blocks.`, 'sheet')
+    const [vals] = await batchGetValues(env.GOOGLE_SA_KEY, src.spreadsheet_id, [`${quote(tab)}!D${block.first}:J${block.last}`])
+    const cur = (vals?.values ?? []) as unknown[][]
+
+    // ICX entries per Total Summary agent
+    const per = new Map<number, LeaderboardAgent[]>()
+    const teamsOf = new Map<number, Set<string>>()
+    const unmatched: string[] = []
+    const ambiguous: string[] = []
+    for (const { a, g } of icx) {
+      const name = String(a.agent_name ?? '').trim()
+      const chats = Number(a[FIELD_TOTAL_CHAT]) || 0
+      const i = matchIcxToSheet(name, agents, cfg.aliases)
+      if (i < 0) {
+        if (chats > 0) (i === -2 ? ambiguous : unmatched).push(name)
+        continue
+      }
+      per.set(i, [...(per.get(i) ?? []), { ...a, agent_name: `#${i}` }])
+      teamsOf.set(i, (teamsOf.get(i) ?? new Set()).add(g))
+    }
+
+    // Rows: an agent keeps the row with their Cs Name; a new one takes the first empty row.
+    const rowOf = new Map<string, number>()
+    cur.forEach((r, k) => {
+      const n = norm(r[0])
+      if (n && !rowOf.has(n)) rowOf.set(n, k)
+    })
+    const free = Array.from({ length: block.last - block.first + 1 }, (_, k) => k).filter((k) => !norm(cur[k]?.[0]))
+    const wasEmpty = cur.every((r) => cellNum(r?.[2]) === null)
+    const out = new Map<number, unknown[]>()
+    const merged: string[] = []
+    agents.forEach((ag, i) => {
+      const entries = per.get(i)
+      const stats = entries ? buildApiMap(entries).byName.get(norm(`#${i}`)) : undefined
+      const map = entries ? buildApiMap(entries) : null
+      const has = !!stats && stats.total > 0
+      let k = rowOf.get(norm(ag.cs))
+      if (k === undefined && !has) return
+      if (k === undefined) {
+        k = free.shift()
+        if (k === undefined) throw new IcxError(`Day ${t.d} block in ${tab} is full (${block.last - block.first + 1} rows). Add rows to the day blocks.`, 'sheet')
+      }
+      if ((teamsOf.get(i)?.size ?? 0) > 1) merged.push(ag.cs)
+      const old = [0, 1, 2, 3, 4].map((x) => cellNum(cur[k!]?.[2 + x]))
+      const next: (number | null)[] = has
+        ? [
+            stats!.total,
+            stats!.frt > 0 ? Math.round(stats!.frt) : null,
+            stats!.mrt > 0 ? Math.round(stats!.mrt) : null,
+            stats!.aht > 0 ? Math.round(stats!.aht) : null,
+            map!.csatKey && stats!.csat > 0 ? +csatValue(stats!.csat, cfg.csatDisplay).toFixed(4) : null,
+          ]
+        : [null, null, null, null, null]
+      const diff = FIELDS5.filter((f, x) => !same(old[x], next[x], f))
+      const nameCell = String(cur[k]?.[0] ?? '')
+      if (!diff.length && norm(nameCell) === norm(ag.cs) && (has ? String(cur[k]?.[1] ?? '') === ag.team : true)) {
+        if (has) written++
+        return
+      }
+      if (has) written++
+      out.set(k, [ag.cs, ag.team, ...next.map((v) => (v === null ? '' : v))])
+      if (wasEmpty) {
+        if (has) filled++
+        return
+      }
+      for (const f of diff) {
+        const x = FIELDS5.indexOf(f)
+        changed++
+        st.changeCount = (st.changeCount ?? 0) + 1
+        if ((st.changes ??= []).length < MAX_CHANGES)
+          st.changes.push({
+            date: u.date,
+            id: normId(ag.id),
+            name: ag.cs,
+            field: f,
+            old: show(old[x], f),
+            next: show(next[x], f),
+            kind: old[x] === null ? 'filled' : next[x] === null ? 'cleared' : 'changed',
+          })
+      }
+    })
+    if (wasEmpty && filled) {
+      st.changeCount = (st.changeCount ?? 0) + (u.check ? 1 : 0) // one line: "N agents written"
+      if (u.check && (st.changes ??= []).length < MAX_CHANGES) st.changes.push({ date: u.date, id: '', name: `${filled} agents`, field: 'All', old: null, next: 'written', kind: 'filled' })
+    }
+
+    if (dryRun) {
+      for (const [k, v] of [...out].sort((a, b) => a[0] - b[0])) {
+        if (st.preview!.rows.length >= PREVIEW_LIMIT) break
+        st.preview!.rows.push({
+          sheet: src.name,
+          where: u.date,
+          name: String(v[0]),
+          current: [0, 1, 2, 3, 4].map((x) => (cur[k]?.[2 + x] ?? null) as string | number | null),
+          next: v.slice(2) as (string | number | null)[],
+        })
+      }
+    } else if (out.size) {
+      // Only Cs Name, Team and Total Chat … CSAT (D–J) of the rows that change; B / C are the sheet's formulas.
+      const rows = [...out.keys()].sort((a, b) => a - b)
+      const data: { range: string; values: SheetCell[][] }[] = []
+      for (let i = 0; i < rows.length;) {
+        let j = i
+        while (j + 1 < rows.length && rows[j + 1] === rows[j] + 1) j++
+        data.push({ range: `${quote(tab)}!D${block.first + rows[i]}:J${block.first + rows[j]}`, values: rows.slice(i, j + 1).map((k) => out.get(k) as SheetCell[]) })
+        i = j + 1
+      }
+      await batchUpdateValues(env.GOOGLE_SA_KEY, src.spreadsheet_id, data)
+      if (!st.written.includes(src.id)) st.written.push(src.id)
+    }
+    const p = [wasEmpty ? `${written} agents written` : !out.size ? `${written} agents · same as sheet` : `${written} agents · ${changed} cell${changed === 1 ? '' : 's'} corrected`]
+    if (dryRun) p[0] = `${written} agents matched · ${out.size} row${out.size === 1 ? '' : 's'} would change`
+    if (merged.length) p.push(`added together from two ICX teams: ${shortList(merged)}`)
+    if (unmatched.length) {
+      p.push(`⚠️ in ICX but not in the Total Summary: ${shortList(unmatched)}`)
+      warn = true
+    }
+    if (ambiguous.length) {
+      p.push(`⚠️ name fits two agents (add an alias): ${shortList(ambiguous)}`)
+      warn = true
+    }
+    if (!written && u.icxTotal === 0) {
+      p.push('⚠️ ICX has no chats for this day yet')
+      warn = true
+    }
+    parts.push(p.join(' · '))
+  }
+  u.agentsBy = {} // keeps the stored run small
+  u.state = warn ? 'warn' : 'ok'
+  u.text = parts.join(' | ')
+}
+
+async function runWeekDoneUnit(env: Env, cfg: IcxConfig, st: JobState, u: WeekDoneUnit, trigger: 'auto' | 'manual'): Promise<void> {
+  const days = st.units.filter((x): x is DayRowsUnit => (x as DayRowsUnit).mode === 'day' && (x as DayRowsUnit).week === u.week)
+  const bad = days.filter((d) => d.state !== 'ok' && d.state !== 'warn')
+  if (bad.length) {
+    u.state = 'failed'
+    u.text = `Not complete: ${bad.map((d) => d.label.replace(' · check', '')).join(', ')} could not be checked — the week is checked again ${trigger === 'auto' ? 'at the next automatic run' : 'when you run it again'}`
+    if (trigger === 'auto') await saveRuntime(env, { openWeeks: [...new Set([...((await loadRuntime(env)).openWeeks ?? []), u.week])] })
+    return
+  }
+  const r = weekRanges(u.y, u.m)[u.w - 1]
+  const groups = cfg.teams.map((x) => x.id)
+  // ICX's own whole-week total of chats, compared with the days added up (one try per team; a slow ICX skips this check).
+  if (!u.skippedWhole && (u.gi ?? 0) < groups.length) {
+    try {
+      const a = await loadDayFromIcx(env, cfg, groups[u.gi ?? 0], ymd(u.y, u.m, r.start), ymd(u.y, u.m, r.end))
+      u.wholeTotal = (u.wholeTotal ?? 0) + a.reduce((n, x) => n + (Number(x[FIELD_TOTAL_CHAT]) || 0), 0)
+      u.gi = (u.gi ?? 0) + 1
+    } catch (e) {
+      if (!(e instanceof IcxError && (e.kind === 'timeout' || e.kind === 'busy'))) throw e
+      u.skippedWhole = true
+    }
+    if (!u.skippedWhole && (u.gi ?? 0) < groups.length) {
+      u.state = 'running'
+      u.text = 'checking ICX whole-week total…'
+      return
+    }
+  }
+  const sum = days.reduce((n, d) => n + (d.icxTotal ?? 0), 0)
+  const fixes = st.changes?.filter((c) => days.some((d) => d.date === c.date)).length ?? 0
+  const p = [`${days.length} / ${days.length} days checked`, fixes ? `${fixes} change${fixes === 1 ? '' : 's'}` : 'no changes']
+  let warn = days.some((d) => d.state === 'warn')
+  if (u.skippedWhole) p.push('whole-week total not compared (ICX slow)')
+  else if (u.wholeTotal === sum) p.push(`whole week ${sum.toLocaleString('en-US')} = days ${sum.toLocaleString('en-US')} chats`)
+  else {
+    p.push(`⚠️ ICX whole week ${u.wholeTotal?.toLocaleString('en-US')} ≠ days added up ${sum.toLocaleString('en-US')} chats`)
+    warn = true
+  }
+  u.state = warn ? 'warn' : 'ok'
+  u.text = p.join(' · ')
+  if (trigger === 'auto') {
+    const rt = await loadRuntime(env)
+    if (rt.openWeeks?.includes(u.week)) await saveRuntime(env, { openWeeks: rt.openWeeks.filter((k) => k !== u.week) })
+  }
+}
+
 // ─────────────────────────── stepping ───────────────────────────
 
 /** Does one step of a job. Returns the job (unchanged if another request holds it). */
@@ -818,7 +1279,11 @@ export async function stepJob(env: Env, id: string): Promise<IcxJobView | null> 
   let message: string | null = row.message
 
   const pending = st.units.filter((u) => u.state === 'waiting' || u.state === 'running')
-  const unit = pending.find((u) => !(u as SkillUnit).retryAt || Date.parse((u as SkillUnit).retryAt!) <= Date.now())
+  // A week is completed only after all its days: its "complete" step waits for them.
+  const daysLeft = (wk: string) => pending.some((x) => (x as DayRowsUnit).mode === 'day' && (x as DayRowsUnit).week === wk)
+  const unit = pending.find(
+    (u) => (!(u as SkillUnit).retryAt || Date.parse((u as SkillUnit).retryAt!) <= Date.now()) && !((u as WeekDoneUnit).mode === 'weekdone' && daysLeft((u as WeekDoneUnit).week)),
+  )
   if (!unit && pending.length) {
     // Every unit left is paused until ICX has had a rest; nothing to do on this call.
     await env.DB.prepare('UPDATE icx_jobs SET lease_until = NULL WHERE id = ?').bind(id).run()
@@ -831,6 +1296,8 @@ export async function stepJob(env: Env, id: string): Promise<IcxJobView | null> 
       const missing = missingForJob(cfg, row.kind)
       if (missing.length) throw new IcxError(`Fill in ${missing.join(', ')} in ICX Automation first.`, 'config')
       if (row.kind === 'daily') await runDailyUnit(env, cfg, st, unit as DailyUnit, dryRun)
+      else if ((unit as DayRowsUnit).mode === 'day') await runDayRowsUnit(env, cfg, st, unit as DayRowsUnit, dryRun)
+      else if ((unit as WeekDoneUnit).mode === 'weekdone') await runWeekDoneUnit(env, cfg, st, unit as WeekDoneUnit, row.trigger)
       else await runSkillUnit(env, cfg, st, unit as SkillUnit, dryRun, row.trigger)
     } catch (e) {
       unit.state = 'failed'
@@ -854,7 +1321,8 @@ export async function stepJob(env: Env, id: string): Promise<IcxJobView | null> 
     const bad = counted.filter((u) => u.state === 'failed').length
     const some = counted.filter((u) => u.state === 'warn' && (u as DailyUnit).failedBrands?.length).length // a day with failed brands
     status = bad + some === 0 ? 'done' : bad === counted.length ? 'failed' : 'partial'
-    if (!message) message = bad + some ? `${bad + some} of ${counted.length} ${row.kind === 'daily' ? 'day(s)' : 'week(s)'} need a retry` : dryRun ? 'Test finished — nothing was written' : 'Finished'
+    const what = row.kind === 'daily' || counted.some((u) => (u as DayRowsUnit).mode) ? 'step(s)' : 'week(s)'
+    if (!message) message = bad + some ? `${bad + some} of ${counted.length} ${row.kind === 'daily' ? 'day(s)' : what} need a retry` : dryRun ? 'Test finished — nothing was written' : 'Finished'
   }
 
   const t = nowIso()
@@ -871,7 +1339,11 @@ export async function readyJobs(env: Env): Promise<number> {
   return results.filter((r) => {
     const st = JSON.parse(r.state_json) as JobState
     const pending = st.units.filter((u) => u.state === 'waiting' || u.state === 'running')
-    return !pending.length || pending.some((u) => !(u as SkillUnit).retryAt || Date.parse((u as SkillUnit).retryAt!) <= now)
+    const daysLeft = (wk: string) => pending.some((x) => (x as DayRowsUnit).mode === 'day' && (x as DayRowsUnit).week === wk)
+    return (
+      !pending.length ||
+      pending.some((u) => (!(u as SkillUnit).retryAt || Date.parse((u as SkillUnit).retryAt!) <= now) && !((u as WeekDoneUnit).mode === 'weekdone' && daysLeft((u as WeekDoneUnit).week)))
+    )
   }).length
 }
 

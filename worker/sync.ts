@@ -10,7 +10,8 @@
  * A failed sync never removes the data from the last good sync.
  */
 import { Hono } from 'hono'
-import { MONTHS, monthOfTab, parseChatTab, parseMistakeTab, parseSkillTab, type Rows } from '../shared/parsers'
+import { MONTHS, dailyToWeekly, isDailySkillTab, monthOfTab, parseChatTab, parseDailySkillTab, parseDropdown, parseMistakeTab, parseSkillTab, type DailySkillRow, type Rows } from '../shared/parsers'
+import { separateReusedIds } from '../shared/agents'
 import type { DataSource, SourceKind, Team } from '../shared/sources'
 import type { AgentWeekly, DailyVolume, Dataset, Freshness, QaMistake, Team as AgentTeam } from '../shared/types'
 import { requirePermission } from './auth'
@@ -23,7 +24,8 @@ const STALE_HOURS = 6
 /** A sync attempt blocks another automatic attempt for this long (so a failing sheet is not hammered). */
 const RETRY_MINUTES = 10
 
-const RANGE: Record<SourceKind, string> = { chat_report: 'A1:Z45', skill_report: 'A1:AF120', mistake_report: 'A1:J600' }
+// Skill report: rows 1–120 hold the 2026 weekly layout; the 2027 daily layout has a block per day down to row ~1220.
+const RANGE: Record<SourceKind, string> = { chat_report: 'A1:Z45', skill_report: 'A1:AF1230', mistake_report: 'A1:J600' }
 
 interface SourceRow {
   id: string
@@ -38,7 +40,15 @@ interface SourceRow {
   last_sync_error: string | null
 }
 
-type Parsed = { daily?: DailyVolume[]; agentWeekly?: AgentWeekly[]; mistakes?: QaMistake[] }
+type Parsed = {
+  daily?: DailyVolume[]
+  agentWeekly?: AgentWeekly[]
+  mistakes?: QaMistake[]
+  /** Skill report layout found in the sheet: 'weekly' (2026) or 'daily' (2027 DAILY SKILL REPORT) */
+  layout?: 'weekly' | 'daily'
+  /** Daily layout: agents and days read, shown in Data Sources */
+  summary?: { agents: number; internal: number; outsource: number; days: number; rows: number }
+}
 
 const agentTeam = (t: Team | null): AgentTeam => (t === 'outsource' ? 'Outsource' : 'Internal')
 
@@ -64,7 +74,12 @@ export async function syncSource(env: Env, id: string, trigger: 'manual' | 'auto
     for (const t of tabs) if (!byMonth.has(t.month)) byMonth.set(t.month, t.title)
     const months = [...byMonth.entries()].sort((a, b) => a[0] - b[0])
     const ranges = months.map(([, title]) => `'${title.replace(/'/g, "''")}'!${RANGE[src.kind]}`)
+    // Mistake reports: the "Dropdown" tab links each Employee Name to its PSD-ID.
+    const dropdown = src.kind === 'mistake_report' ? meta.tabs.find((t) => t.title.trim().toLowerCase() === 'dropdown')?.title : undefined
+    if (dropdown) ranges.push(`'${dropdown.replace(/'/g, "''")}'!A1:B200`)
     const values = await batchGetValues(env.GOOGLE_SA_KEY, src.spreadsheet_id, ranges)
+    const idByName = dropdown ? parseDropdown((values[months.length]?.values ?? []) as Rows) : undefined
+    const dailyRows: DailySkillRow[] = []
 
     const parsed: Parsed = {}
     const warnings: string[] = []
@@ -77,15 +92,36 @@ export async function syncSource(env: Env, id: string, trigger: 'manual' | 'auto
         ;(parsed.daily ??= []).push(...r.rows)
         warnings.push(...r.warnings)
       } else if (src.kind === 'skill_report') {
-        const r = parseSkillTab(rows, src.year, month, agentTeam(src.team))
-        ;(parsed.agentWeekly ??= []).push(...r.rows)
-        warnings.push(...r.warnings)
+        if (isDailySkillTab(rows)) {
+          // 2027 layout: one row per agent per day; the Team column says Internal (CX) or Outsource (INDIA).
+          parsed.layout = 'daily'
+          const r = parseDailySkillTab(rows, src.year, month)
+          dailyRows.push(...r.rows)
+          warnings.push(...r.warnings)
+        } else {
+          parsed.layout ??= 'weekly'
+          const r = parseSkillTab(rows, src.year, month, agentTeam(src.team))
+          ;(parsed.agentWeekly ??= []).push(...r.rows)
+          warnings.push(...r.warnings)
+        }
       } else {
-        const r = parseMistakeTab(rows, src.year, month, agentTeam(src.team), src.id)
+        const r = parseMistakeTab(rows, src.year, month, agentTeam(src.team), src.id, idByName)
         ;(parsed.mistakes ??= []).push(...r.rows)
         warnings.push(...r.warnings)
       }
     })
+    if (dailyRows.length || parsed.layout === 'daily') {
+      ;(parsed.agentWeekly ??= []).push(...dailyToWeekly(dailyRows))
+      const ids = new Map(dailyRows.map((r) => [`${r.team}|${r.agentId}`, r.team]))
+      parsed.summary = {
+        agents: ids.size,
+        internal: [...ids.values()].filter((t) => t === 'Internal').length,
+        outsource: [...ids.values()].filter((t) => t === 'Outsource').length,
+        days: new Set(dailyRows.map((r) => r.date)).size,
+        rows: dailyRows.length,
+      }
+    }
+    if (src.kind === 'mistake_report' && !dropdown) warnings.push('Dropdown tab not found: findings are linked to agents by name only')
     const count = (parsed.daily?.length ?? 0) + (parsed.agentWeekly?.length ?? 0) + (parsed.mistakes?.length ?? 0)
     const done = new Date().toISOString()
     await env.DB.batch([
@@ -93,8 +129,17 @@ export async function syncSource(env: Env, id: string, trigger: 'manual' | 'auto
         `INSERT INTO source_data (source_id, rows_json, warnings, row_count, synced_at) VALUES (?, ?, ?, ?, ?)
          ON CONFLICT(source_id) DO UPDATE SET rows_json = excluded.rows_json, warnings = excluded.warnings, row_count = excluded.row_count, synced_at = excluded.synced_at`,
       ).bind(id, JSON.stringify(parsed), JSON.stringify(warnings), count, done),
-      env.DB.prepare("UPDATE data_sources SET last_sync_at = ?, last_sync_error = NULL, spreadsheet_title = ?, status = CASE WHEN status = 'not_tested' THEN 'connected' ELSE status END WHERE id = ?").bind(done, meta.title, id),
-      env.DB.prepare('INSERT INTO sync_log (source_id, started_at, finished_at, ok, trigger, row_count, message) VALUES (?, ?, ?, 1, ?, ?, ?)').bind(id, started, done, trigger, count, warnings.length ? `${warnings.length} data note(s)` : null),
+      env.DB.prepare(
+        "UPDATE data_sources SET last_sync_at = ?, last_sync_error = NULL, spreadsheet_title = ?, status = CASE WHEN status = 'not_tested' THEN 'connected' ELSE status END WHERE id = ?",
+      ).bind(done, meta.title, id),
+      env.DB.prepare('INSERT INTO sync_log (source_id, started_at, finished_at, ok, trigger, row_count, message) VALUES (?, ?, ?, 1, ?, ?, ?)').bind(
+        id,
+        started,
+        done,
+        trigger,
+        count,
+        warnings.length ? `${warnings.length} data note(s)` : null,
+      ),
     ])
     return { sourceId: id, ok: true, rows: count, warnings, message: `Read ${count} rows from ${months.length} month tabs` }
   } catch (e) {
@@ -115,8 +160,14 @@ async function enabledSources(env: Env): Promise<SourceRow[]> {
 }
 
 function freshnessOf(sources: SourceRow[], hasData: boolean): Freshness {
-  const synced = sources.map((s) => s.last_sync_at).filter((x): x is string => !!x).sort()
-  const attempts = sources.map((s) => s.last_sync_attempt_at).filter((x): x is string => !!x).sort()
+  const synced = sources
+    .map((s) => s.last_sync_at)
+    .filter((x): x is string => !!x)
+    .sort()
+  const attempts = sources
+    .map((s) => s.last_sync_attempt_at)
+    .filter((x): x is string => !!x)
+    .sort()
   // Sheets failing for the same reason are listed once: "Skill report, Mistake report: No access…"
   const byMessage = new Map<string, string[]>()
   for (const s of sources) if (s.last_sync_error) byMessage.set(s.last_sync_error, [...(byMessage.get(s.last_sync_error) ?? []), s.name])
@@ -144,9 +195,12 @@ export const data = new Hono<AppEnv>()
 /** Everything the dashboard shows, merged from the last good sync of each enabled source. */
 data.get('/data', requirePermission('viewDashboard'), async (c) => {
   const sources = await enabledSources(c.env)
-  const { results } = await c.env.DB.prepare(
-    'SELECT d.source_id, d.rows_json, d.warnings, s.name FROM source_data d JOIN data_sources s ON s.id = d.source_id WHERE s.enabled = 1',
-  ).all<{ source_id: string; rows_json: string; warnings: string; name: string }>()
+  const { results } = await c.env.DB.prepare('SELECT d.source_id, d.rows_json, d.warnings, s.name FROM source_data d JOIN data_sources s ON s.id = d.source_id WHERE s.enabled = 1').all<{
+    source_id: string
+    rows_json: string
+    warnings: string
+    name: string
+  }>()
 
   const ds: Dataset = { daily: [], agentWeekly: [], mistakes: [], freshness: freshnessOf(sources, false), warnings: [] }
   for (const r of results) {
@@ -164,6 +218,8 @@ data.get('/data', requirePermission('viewDashboard'), async (c) => {
     seen.add(k)
     return true
   })
+  // A PSD-ID used by a different person in another year (e.g. given to someone new) stays two agents.
+  separateReusedIds(ds)
   ds.freshness = freshnessOf(sources, results.length > 0)
 
   const due = overdue(sources, (await loadSettings(c.env)).autoSyncMinutes)
@@ -175,7 +231,10 @@ data.get('/data', requirePermission('viewDashboard'), async (c) => {
 data.get('/data/status', requirePermission('viewDashboard'), async (c) => {
   const sources = await enabledSources(c.env)
   const has = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM source_data d JOIN data_sources s ON s.id = d.source_id WHERE s.enabled = 1').first<{ n: number }>()
-  const version = sources.map((s) => `${s.id}:${s.last_sync_at ?? ''}`).sort().join('|')
+  const version = sources
+    .map((s) => `${s.id}:${s.last_sync_at ?? ''}`)
+    .sort()
+    .join('|')
   const due = overdue(sources, (await loadSettings(c.env)).autoSyncMinutes)
   if (due) c.executionCtx.waitUntil(syncSource(c.env, due.id, 'auto').then(() => undefined))
   return c.json({ version, freshness: freshnessOf(sources, (has?.n ?? 0) > 0), sources: sources.map((s) => s.id) })
@@ -189,9 +248,7 @@ data.post('/sync/:id', requirePermission('runSync'), async (c) => {
 
 /** Recent sync history, newest first. */
 data.get('/sync/log', requirePermission('viewLogs'), async (c) => {
-  const { results } = await c.env.DB.prepare(
-    'SELECT l.*, s.name FROM sync_log l LEFT JOIN data_sources s ON s.id = l.source_id ORDER BY l.id DESC LIMIT 50',
-  ).all()
+  const { results } = await c.env.DB.prepare('SELECT l.*, s.name FROM sync_log l LEFT JOIN data_sources s ON s.id = l.source_id ORDER BY l.id DESC LIMIT 50').all()
   return c.json({ log: results })
 })
 

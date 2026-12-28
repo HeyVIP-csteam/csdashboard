@@ -31,7 +31,8 @@ export const SOURCE_KINDS: Record<SourceKind, SourceKindDef> = {
   },
   skill_report: {
     label: 'Skill report',
-    description: 'Weekly Total Chat, FRT, MRT, AHT and CSAT per agent (one tab per month).',
+    description:
+      'Total Chat, FRT, MRT, AHT and CSAT per agent (one tab per month): the weekly Skill report (2026), or the DAILY SKILL REPORT (2027, one row per agent per day — choose All teams; its Team column decides Internal / Outsource).',
     requiredTabs: MONTH_TABS,
     optionalTabs: [],
     feeds: 'Overview, SLA Performance',
@@ -72,6 +73,10 @@ export interface DataSource {
   lastSyncAt: string | null
   /** Why the last sync of this sheet failed; null after a good sync. */
   lastSyncError?: string | null
+  /** Skill report layout found at the last sync: weekly (2026) or daily (2027 DAILY SKILL REPORT) */
+  layout?: 'weekly' | 'daily' | null
+  /** Daily layout: agents and days read at the last sync */
+  summary?: { agents: number; internal: number; outsource: number; days: number; rows: number } | null
   createdAt: string
   updatedAt: string
 }
@@ -141,6 +146,15 @@ export function validateSourceInput(input: Partial<DataSourceInput>): { ok: true
   if (Object.keys(errors).length) return { ok: false, errors }
   return {
     ok: true,
-    value: { name, kind: input.kind as SourceKind, team: team as Team, spreadsheet: input.spreadsheet as string, spreadsheetId: spreadsheetId as string, year, description, enabled: input.enabled ?? true },
+    value: {
+      name,
+      kind: input.kind as SourceKind,
+      team: team as Team,
+      spreadsheet: input.spreadsheet as string,
+      spreadsheetId: spreadsheetId as string,
+      year,
+      description,
+      enabled: input.enabled ?? true,
+    },
   }
 }
