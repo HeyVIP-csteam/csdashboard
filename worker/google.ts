@@ -31,6 +31,17 @@ export class GoogleApiError extends Error {
 
 let cached: { token: string; expiresAt: number; email: string } | null = null
 
+/** Google's own explanation of a refused request, e.g. "This operation is not supported for this document". */
+async function googleReason(res: Response): Promise<string> {
+  try {
+    const j = (await res.clone().json()) as { error?: { message?: string } }
+    const m = j.error?.message?.trim()
+    return m ? ` (Google: ${m.slice(0, 160)})` : ''
+  } catch {
+    return ''
+  }
+}
+
 export function parseServiceAccount(raw: string | undefined): ServiceAccountKey {
   if (!raw) throw new GoogleConfigError('The Google service account is not set up yet (GOOGLE_SA_KEY secret is missing).')
   let key: Partial<ServiceAccountKey>
@@ -95,10 +106,12 @@ export async function getSpreadsheetMeta(rawKey: string | undefined, spreadsheet
   const { token, email } = await getAccessToken(rawKey)
   const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}?fields=properties.title,sheets.properties(title,hidden)`
   const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } })
-  if (res.status === 403) throw new GoogleApiError(`No access. Share the spreadsheet with ${email} as Viewer, then test again.`, 403)
+  if (res.status === 403) throw new GoogleApiError(`No access. Share the spreadsheet with ${email} as Viewer, then test again.${await googleReason(res)}`, 403)
   if (res.status === 404) throw new GoogleApiError('Spreadsheet not found. Check the link or ID.', 404)
   if (res.status === 429) throw new GoogleApiError('Google is rate-limiting requests. Wait a minute and try again.', 429)
-  if (!res.ok) throw new GoogleApiError(`Google Sheets returned an error (HTTP ${res.status}).`, res.status)
+  if (res.status === 400 && /not supported for this document/i.test(await googleReason(res)))
+    throw new GoogleApiError('This file is an Excel (.xlsx) file, not a Google Sheet. Open it → File → Save as Google Sheets, then use the link of the new file.', 400)
+  if (!res.ok) throw new GoogleApiError(`Google Sheets returned an error (HTTP ${res.status}).${await googleReason(res)}`, res.status)
   const json = (await res.json()) as { properties?: { title?: string }; sheets?: { properties?: { title?: string; hidden?: boolean } }[] }
   return {
     title: json.properties?.title ?? '(untitled)',
@@ -132,7 +145,7 @@ export async function batchGetValues(rawKey: string | undefined, spreadsheetId: 
   const params = new URLSearchParams({ valueRenderOption: 'UNFORMATTED_VALUE', dateTimeRenderOption: 'SERIAL_NUMBER', majorDimension: 'ROWS' })
   for (const r of ranges) params.append('ranges', r)
   const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values:batchGet?${params}`, { headers: { Authorization: `Bearer ${token}` } })
-  if (res.status === 403) throw new GoogleApiError(`No access. Share the spreadsheet with ${email} as Viewer.`, 403)
+  if (res.status === 403) throw new GoogleApiError(`No access. Share the spreadsheet with ${email} as Viewer.${await googleReason(res)}`, 403)
   if (res.status === 404) throw new GoogleApiError('Spreadsheet not found. Check the link or ID.', 404)
   if (res.status === 429) throw new GoogleApiError('Google is rate-limiting requests. Try again in a minute.', 429)
   if (!res.ok) throw new GoogleApiError(`Google Sheets returned an error (HTTP ${res.status}).`, res.status)
