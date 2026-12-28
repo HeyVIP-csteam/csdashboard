@@ -350,8 +350,11 @@ async function skillGroups(env: Env): Promise<string[]> {
   const { results } = await env.DB.prepare(
     "SELECT DISTINCT s.team FROM data_sources s LEFT JOIN source_data d ON d.source_id = s.id WHERE s.enabled = 1 AND s.kind = 'skill_report' AND COALESCE(json_extract(d.rows_json, '$.layout'), 'weekly') != 'daily'",
   ).all<{ team: string }>()
+  // A sheet for "All teams" (e.g. a Daily Skill report not synced yet) does not make the Internal /
+  // Outsource sheets of other years count as missing.
   const teams = results.map((r) => r.team)
-  return teams.includes('all') ? ['all'] : teams
+  const split = teams.filter((t) => t !== 'all')
+  return split.length ? split : teams
 }
 
 /** Is every Google Sheet needed to write this year connected (enabled, right year) in Data Sources? */
