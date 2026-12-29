@@ -2,7 +2,8 @@ import { Fragment, useMemo, useState } from 'react'
 import clsx from 'clsx'
 import { ArrowDown, ArrowUp, ChevronRight, CircleAlert, CircleCheck, Clock, Search, Star } from 'lucide-react'
 import { SLA_TARGETS, meetsSla, ptsChange, slaCompliance, slaStatus, summariseAgents, teamSummary, type AgentSummary, type SlaMetric, type SlaStatus } from '../../shared/kpi'
-import type { AgentWeekly } from '../../shared/types'
+import type { AgentDaily, AgentWeekly } from '../../shared/types'
+import { useData } from '../state/data'
 import { useFilteredAnalytics } from '../lib/useAnalytics'
 import { DEF } from '../lib/definitions'
 import { fmtDate, fmtDateShort, fmtDuration, fmtInt, fmtMonth, fmtPct, fmtTarget } from '../lib/format'
@@ -60,7 +61,19 @@ function TargetLine({ metric, value }: { metric: SlaMetric; value: number | null
 }
 
 /** Level 2 and 3 of the agent table: months, each expandable into its reporting weeks. */
-function AgentMonths({ weeks }: { weeks: AgentWeekly[] }) {
+/** Every day of a week, up to the last day the sheet has data for. */
+function eachDayOf(w: AgentWeekly): string[] {
+  const out: string[] = []
+  const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10) // Taipei
+  for (let t = Date.parse(`${w.weekStart}T00:00:00Z`); t <= Date.parse(`${w.weekEnd}T00:00:00Z`); t += 86400000) {
+    const iso = new Date(t).toISOString().slice(0, 10)
+    if (iso >= today) break
+    out.push(iso)
+  }
+  return out
+}
+
+function AgentMonths({ weeks, days = [] }: { weeks: AgentWeekly[]; days?: AgentDaily[] }) {
   const months = useMemo(() => {
     const keys = [...new Set(weeks.map((w) => w.month))].sort()
     return keys.map((month) => {
@@ -70,6 +83,18 @@ function AgentMonths({ weeks }: { weeks: AgentWeekly[] }) {
     })
   }, [weeks])
   const [openMonths, setOpenMonths] = useState<Set<string>>(new Set())
+  const [openWeeks, setOpenWeeks] = useState<Set<string>>(new Set())
+  const toggleWeek = (k: string) =>
+    setOpenWeeks((prev) => {
+      const next = new Set(prev)
+      if (next.has(k)) next.delete(k)
+      else next.add(k)
+      return next
+    })
+  // 2027 DAILY SKILL REPORT: a month with daily rows opens each week to its days.
+  const dailyMonths = useMemo(() => new Set(days.map((d) => d.date.slice(0, 7))), [days])
+  const daysOf = (w: AgentWeekly) => days.filter((d) => d.date >= w.weekStart && d.date <= w.weekEnd).sort((a, b) => a.date.localeCompare(b.date))
+  const dow = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })
   const toggle = (m: string) =>
     setOpenMonths((prev) => {
       const next = new Set(prev)
@@ -99,13 +124,26 @@ function AgentMonths({ weeks }: { weeks: AgentWeekly[] }) {
           <div key={m.month} className={clsx('overflow-hidden rounded-lg border bg-surface', isOpen ? 'border-accent/40' : 'border-line-strong')}>
             <button type="button" onClick={() => toggle(m.month)} aria-expanded={isOpen} className={clsx(grid, 'w-full px-3 py-2.5 text-left text-[13px] hover:bg-accent-soft/40')}>
               <ChevronRight size={14} className={clsx('text-ink-3 transition-transform', isOpen && 'rotate-90')} />
-              <span className="font-semibold text-ink">{fmtMonth(m.month, 'long')}</span>
+              <span className="font-semibold text-ink">
+                {fmtMonth(m.month, 'long')}
+                <span className={clsx('ml-2 rounded-full px-1.5 py-px text-[10px] font-semibold', dailyMonths.has(m.month) ? 'bg-accent-soft text-accent' : 'bg-canvas text-ink-3')}>
+                  {dailyMonths.has(m.month) ? 'daily rows' : 'weekly'}
+                </span>
+              </span>
               <span className="text-right tabular text-ink-2">{fmtInt(m.sum.chats)}</span>
-              <span className="text-right"><SlaValue metric="frtSec" value={m.sum.frtSec} /></span>
-              <span className="text-right"><SlaValue metric="mrtSec" value={m.sum.mrtSec} /></span>
-              <span className="text-right"><SlaValue metric="ahtSec" value={m.sum.ahtSec} /></span>
+              <span className="text-right">
+                <SlaValue metric="frtSec" value={m.sum.frtSec} />
+              </span>
+              <span className="text-right">
+                <SlaValue metric="mrtSec" value={m.sum.mrtSec} />
+              </span>
+              <span className="text-right">
+                <SlaValue metric="ahtSec" value={m.sum.ahtSec} />
+              </span>
               <span className="text-right tabular text-ink-2">{fmtPct(m.sum.csatRate, 2)}</span>
-              <span><StatusBadge status={m.status} /></span>
+              <span>
+                <StatusBadge status={m.status} />
+              </span>
             </button>
             {isOpen && (
               <div className="border-t border-line bg-canvas/50 px-3 py-2">
@@ -119,21 +157,98 @@ function AgentMonths({ weeks }: { weeks: AgentWeekly[] }) {
                   <span className="text-right">CSAT</span>
                   <span>Status</span>
                 </div>
-                {m.weeks.map((w) => (
-                  <div key={w.weekStart} className={clsx(grid, 'border-t border-line py-2 text-[12px]')}>
-                    <span />
-                    <span className="text-ink">
-                      <span className="font-semibold">Week {w.weekIndex}</span>
-                      <span className="ml-2 text-ink-3">{fmtDateShort(w.weekStart)} – {fmtDateShort(w.weekEnd)}</span>
-                    </span>
-                    <span className="text-right tabular text-ink-2">{fmtInt(w.chats)}</span>
-                    <span className="text-right"><SlaValue metric="frtSec" value={has(w) ? w.frtSec : null} /></span>
-                    <span className="text-right"><SlaValue metric="mrtSec" value={has(w) ? w.mrtSec : null} /></span>
-                    <span className="text-right"><SlaValue metric="ahtSec" value={has(w) ? w.ahtSec : null} /></span>
-                    <span className="text-right tabular text-ink-2">{has(w) ? fmtPct(w.csatRate, 2) : 'N/A'}</span>
-                    <span>{has(w) ? <StatusBadge status={slaStatus(w)} /> : <span className="text-ink-3">No chats</span>}</span>
-                  </div>
-                ))}
+                {m.weeks.map((w) => {
+                  const wk = `${w.weekStart}|${w.team}`
+                  const byDay = dailyMonths.has(m.month)
+                  const wOpen = byDay && openWeeks.has(wk)
+                  const ds = wOpen ? daysOf(w) : []
+                  return (
+                    <Fragment key={w.weekStart}>
+                      <div
+                        role={byDay ? 'button' : undefined}
+                        tabIndex={byDay ? 0 : undefined}
+                        aria-expanded={byDay ? wOpen : undefined}
+                        onClick={byDay ? () => toggleWeek(wk) : undefined}
+                        onKeyDown={byDay ? (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), toggleWeek(wk)) : undefined}
+                        className={clsx(grid, 'border-t border-line py-2 text-[12px]', byDay && 'cursor-pointer hover:bg-accent-soft/40')}
+                      >
+                        <span>{byDay && <ChevronRight size={13} className={clsx('text-ink-3 transition-transform', wOpen && 'rotate-90')} />}</span>
+                        <span className="text-ink">
+                          <span className="font-semibold">Week {w.weekIndex}</span>
+                          <span className="ml-2 text-ink-3">
+                            {fmtDateShort(w.weekStart)} – {fmtDateShort(w.weekEnd)}
+                          </span>
+                        </span>
+                        <span className="text-right tabular text-ink-2">{fmtInt(w.chats)}</span>
+                        <span className="text-right">
+                          <SlaValue metric="frtSec" value={has(w) ? w.frtSec : null} />
+                        </span>
+                        <span className="text-right">
+                          <SlaValue metric="mrtSec" value={has(w) ? w.mrtSec : null} />
+                        </span>
+                        <span className="text-right">
+                          <SlaValue metric="ahtSec" value={has(w) ? w.ahtSec : null} />
+                        </span>
+                        <span className="text-right tabular text-ink-2">{has(w) ? fmtPct(w.csatRate, 2) : 'N/A'}</span>
+                        <span>{has(w) ? <StatusBadge status={slaStatus(w)} /> : <span className="text-ink-3">No chats</span>}</span>
+                      </div>
+                      {wOpen && (
+                        <div className="mb-2 ml-6 overflow-hidden rounded-lg border border-line bg-surface">
+                          <div className={clsx(grid, 'bg-canvas/70 px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-ink-3')}>
+                            <span />
+                            <span>Day</span>
+                            <span className="text-right">Chats</span>
+                            <span className="text-right">FRT</span>
+                            <span className="text-right">MRT</span>
+                            <span className="text-right">AHT</span>
+                            <span className="text-right">CSAT</span>
+                            <span>Status</span>
+                          </div>
+                          {eachDayOf(w).map((iso) => {
+                            const d = ds.find((x) => x.date === iso)
+                            return (
+                              <div key={iso} className={clsx(grid, 'border-t border-line px-2 py-1.5 text-[12px]')}>
+                                <span />
+                                <span className="text-ink">
+                                  <span className="font-semibold">{fmtDateShort(iso)}</span>
+                                  <span className="ml-2 text-ink-3">{dow(iso)}</span>
+                                </span>
+                                {d ? (
+                                  <>
+                                    <span className="text-right tabular text-ink-2">{fmtInt(d.chats)}</span>
+                                    <span className="text-right">
+                                      <SlaValue metric="frtSec" value={d.frtSec} />
+                                    </span>
+                                    <span className="text-right">
+                                      <SlaValue metric="mrtSec" value={d.mrtSec} />
+                                    </span>
+                                    <span className="text-right">
+                                      <SlaValue metric="ahtSec" value={d.ahtSec} />
+                                    </span>
+                                    <span className="text-right tabular text-ink-2">{fmtPct(d.csatRate, 2)}</span>
+                                    <span>
+                                      <StatusBadge status={slaStatus(d)} />
+                                    </span>
+                                  </>
+                                ) : (
+                                  <>
+                                    {[0, 1, 2, 3, 4].map((k) => (
+                                      <span key={k} className="text-right text-ink-3">
+                                        —
+                                      </span>
+                                    ))}
+                                    <span className="text-ink-3">No chats</span>
+                                  </>
+                                )}
+                              </div>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </Fragment>
+                  )
+                })}
+                {!dailyMonths.has(m.month) && days.length > 0 && <p className="border-t border-line pt-1.5 text-[11px] text-ink-3">This month’s Skill report is weekly — no daily rows.</p>}
               </div>
             )}
           </div>
@@ -147,6 +262,7 @@ type SortKey = 'name' | 'chats' | 'frtSec' | 'mrtSec' | 'ahtSec' | 'csatRate'
 
 export function SlaPage() {
   const { current: c, prior: p } = useFilteredAnalytics()
+  const { dataset } = useData()
   const agents = useMemo(() => summariseAgents(c.weeks).map((a) => ({ ...a, status: slaStatus(a) })), [c.weeks])
   const activeAgents = agents.filter((a) => (a.chats ?? 0) > 0)
   const compliance = slaCompliance(activeAgents)
@@ -173,14 +289,25 @@ export function SlaPage() {
   }, [agents, q, sort])
 
   const byAgentMax = Math.max(1, ...activeAgents.flatMap((a) => [a.frtSec ?? 0, a.mrtSec ?? 0]))
-  const weeksLabel = c.weeks.length ? `${fmtDate(c.weeks.reduce((a, b) => (a.weekStart < b.weekStart ? a : b)).weekStart, { day: 'numeric', month: 'short' })} – ${fmtDate(c.weeks.reduce((a, b) => (a.weekEnd > b.weekEnd ? a : b)).weekEnd)}` : 'no complete weeks'
+  const weeksLabel = c.weeks.length
+    ? `${fmtDate(c.weeks.reduce((a, b) => (a.weekStart < b.weekStart ? a : b)).weekStart, { day: 'numeric', month: 'short' })} – ${fmtDate(c.weeks.reduce((a, b) => (a.weekEnd > b.weekEnd ? a : b)).weekEnd)}`
+    : 'no complete weeks'
 
   const Th = ({ k, children }: { k?: SortKey; children: React.ReactNode; right?: boolean }) => {
     const active = k && sort.key === k
     return (
-      <th scope="col" className={clsx('whitespace-nowrap border-b-2 border-r border-b-line-strong border-r-line px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-ink-2 last:border-r-0 text-center')}>
+      <th
+        scope="col"
+        className={clsx(
+          'whitespace-nowrap border-b-2 border-r border-b-line-strong border-r-line px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-ink-2 last:border-r-0 text-center',
+        )}
+      >
         {k ? (
-          <button type="button" className={clsx('inline-flex items-center gap-1 uppercase tracking-wide hover:text-ink', active && 'text-ink')} onClick={() => setSort({ key: k, dir: active && sort.dir === 'desc' ? 'asc' : 'desc' })}>
+          <button
+            type="button"
+            className={clsx('inline-flex items-center gap-1 uppercase tracking-wide hover:text-ink', active && 'text-ink')}
+            onClick={() => setSort({ key: k, dir: active && sort.dir === 'desc' ? 'asc' : 'desc' })}
+          >
             {children}
             {active && (sort.dir === 'desc' ? <ArrowDown size={11} /> : <ArrowUp size={11} />)}
           </button>
@@ -195,10 +322,38 @@ export function SlaPage() {
   return (
     <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiCard icon={<Clock size={14} />} label="Avg FRT" value={fmtDuration(t.frtSec)} hint={DEF.frt} delta={{ value: secDelta(t.frtSec, pt.frtSec), unit: 'sec', lowerIsBetter: true }} sub={<TargetLine metric="frtSec" value={t.frtSec} />} />
-        <KpiCard icon={<Clock size={14} />} label="Avg MRT" value={fmtDuration(t.mrtSec)} hint={DEF.mrt} delta={{ value: secDelta(t.mrtSec, pt.mrtSec), unit: 'sec', lowerIsBetter: true }} sub={<TargetLine metric="mrtSec" value={t.mrtSec} />} />
-        <KpiCard icon={<Clock size={14} />} label="Avg AHT" value={fmtDuration(t.ahtSec)} hint={DEF.aht} delta={{ value: secDelta(t.ahtSec, pt.ahtSec), unit: 'sec', lowerIsBetter: true }} sub={<TargetLine metric="ahtSec" value={t.ahtSec} />} />
-        <KpiCard icon={<Star size={14} />} label="Avg CSAT" value={fmtPct(t.csatRate, 2)} hint={DEF.csat} delta={{ value: ptsChange(t.csatRate, pt.csatRate), unit: 'pts' }} sub={`Across ${activeAgents.length} agents`} />
+        <KpiCard
+          icon={<Clock size={14} />}
+          label="Avg FRT"
+          value={fmtDuration(t.frtSec)}
+          hint={DEF.frt}
+          delta={{ value: secDelta(t.frtSec, pt.frtSec), unit: 'sec', lowerIsBetter: true }}
+          sub={<TargetLine metric="frtSec" value={t.frtSec} />}
+        />
+        <KpiCard
+          icon={<Clock size={14} />}
+          label="Avg MRT"
+          value={fmtDuration(t.mrtSec)}
+          hint={DEF.mrt}
+          delta={{ value: secDelta(t.mrtSec, pt.mrtSec), unit: 'sec', lowerIsBetter: true }}
+          sub={<TargetLine metric="mrtSec" value={t.mrtSec} />}
+        />
+        <KpiCard
+          icon={<Clock size={14} />}
+          label="Avg AHT"
+          value={fmtDuration(t.ahtSec)}
+          hint={DEF.aht}
+          delta={{ value: secDelta(t.ahtSec, pt.ahtSec), unit: 'sec', lowerIsBetter: true }}
+          sub={<TargetLine metric="ahtSec" value={t.ahtSec} />}
+        />
+        <KpiCard
+          icon={<Star size={14} />}
+          label="Avg CSAT"
+          value={fmtPct(t.csatRate, 2)}
+          hint={DEF.csat}
+          delta={{ value: ptsChange(t.csatRate, pt.csatRate), unit: 'pts' }}
+          sub={`Across ${activeAgents.length} agents`}
+        />
       </div>
 
       <div className="mt-4 grid gap-4 xl:grid-cols-5">
@@ -264,7 +419,11 @@ export function SlaPage() {
         </Card>
       </div>
 
-      <Card className="mt-4" title={`Agent SLA performance · ${weeksLabel}`} hint="Status: Good = all three SLAs met, Normal = two met, Average = one or none. Click ▸ for months, then a month for its weeks.">
+      <Card
+        className="mt-4"
+        title={`Agent SLA performance · ${weeksLabel}`}
+        hint="Status: Good = all three SLAs met, Normal = two met, Average = one or none. Click ▸ for months, then a month for its weeks."
+      >
         {agents.length === 0 ? (
           <EmptyState title="No complete reporting weeks in this period" />
         ) : (
@@ -312,12 +471,14 @@ export function SlaPage() {
                               type="button"
                               aria-expanded={isOpen}
                               aria-label={`${isOpen ? 'Hide' : 'Show'} monthly figures for ${a.agentName}`}
-                              onClick={() => setOpen((prev) => {
-                                const next = new Set(prev)
-                                if (next.has(key)) next.delete(key)
-                                else next.add(key)
-                                return next
-                              })}
+                              onClick={() =>
+                                setOpen((prev) => {
+                                  const next = new Set(prev)
+                                  if (next.has(key)) next.delete(key)
+                                  else next.add(key)
+                                  return next
+                                })
+                              }
                               className="rounded p-1 text-ink-3 hover:bg-canvas hover:text-ink"
                             >
                               <ChevronRight size={14} className={clsx('transition-transform', isOpen && 'rotate-90')} />
@@ -346,7 +507,7 @@ export function SlaPage() {
                         {isOpen && (
                           <tr className="border-b border-line-strong/70 bg-canvas/60">
                             <td colSpan={10} className="px-3 py-3 sm:pl-10">
-                              <AgentMonths weeks={weeks} />
+                              <AgentMonths weeks={weeks} days={(dataset.agentDaily ?? []).filter((d) => d.agentId === a.agentId && d.team === a.team)} />
                             </td>
                           </tr>
                         )}
@@ -365,4 +526,3 @@ export function SlaPage() {
     </>
   )
 }
-

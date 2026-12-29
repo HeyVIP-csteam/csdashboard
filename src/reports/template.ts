@@ -29,7 +29,7 @@ export function renderReport(model: ReportModel, logoDataUrl: string | null): st
 function reportRuntime() {
   var M = JSON.parse(document.getElementById('model')!.textContent || '{}')
   var LOGO = document.body.getAttribute('data-logo') || ''
-  var state: any = { team: M.initialTeam, sort: {}, q: {} }
+  var state: any = { team: M.initialTeam, sort: {}, q: {}, tm: 0 }
   var app = document.getElementById('app')!
 
   function esc(s: any) {
@@ -53,9 +53,18 @@ function reportRuntime() {
   function tile(t: any) {
     var attrs = t.jump ? ' role="link" tabindex="0" data-jump="' + esc(t.jump) + '"' : ''
     return (
-      '<div class="tile' + (t.jump ? ' go' : '') + '"' + attrs + '>' +
-      '<div class="tl">' + esc(t.label) + (t.explain ? ' <span class="i" title="' + esc(t.explain) + '">i</span>' : '') + '</div>' +
-      '<div class="tv">' + esc(t.value) + '</div>' +
+      '<div class="tile' +
+      (t.jump ? ' go' : '') +
+      '"' +
+      attrs +
+      '>' +
+      '<div class="tl">' +
+      esc(t.label) +
+      (t.explain ? ' <span class="i" title="' + esc(t.explain) + '">i</span>' : '') +
+      '</div>' +
+      '<div class="tv">' +
+      esc(t.value) +
+      '</div>' +
       t.deltas.map(deltaHtml).join('') +
       (t.note ? '<div class="tn">' + esc(t.note) + '</div>' : '') +
       '</div>'
@@ -63,7 +72,15 @@ function reportRuntime() {
   }
   function findingsHtml(list: string[]) {
     if (!list || !list.length) return ''
-    return '<ul class="find">' + list.map(function (f) { return '<li>' + esc(f) + '</li>' }).join('') + '</ul>'
+    return (
+      '<ul class="find">' +
+      list
+        .map(function (f) {
+          return '<li>' + esc(f) + '</li>'
+        })
+        .join('') +
+      '</ul>'
+    )
   }
   function cell(c: any) {
     var cls = c.c || ''
@@ -74,11 +91,23 @@ function reportRuntime() {
   function rowsFor(tb: any) {
     var q = (state.q[tb.id] || '').toLowerCase().trim()
     var rows = tb.rows.slice()
-    if (q) rows = rows.filter(function (r: any) { return r.cells.map(function (c: any) { return c.t }).join(' ').toLowerCase().indexOf(q) >= 0 })
+    if (q)
+      rows = rows.filter(function (r: any) {
+        return (
+          r.cells
+            .map(function (c: any) {
+              return c.t
+            })
+            .join(' ')
+            .toLowerCase()
+            .indexOf(q) >= 0
+        )
+      })
     var s = state.sort[tb.id]
     if (s) {
       rows.sort(function (a: any, b: any) {
-        var x = a.cells[s.col].v, y = b.cells[s.col].v
+        var x = a.cells[s.col].v,
+          y = b.cells[s.col].v
         if (x == null && y == null) return 0
         if (x == null) return 1
         if (y == null) return -1
@@ -90,77 +119,319 @@ function reportRuntime() {
   function tbodyHtml(tb: any) {
     var rows = rowsFor(tb)
     if (!rows.length) return '<tr><td colspan="' + tb.cols.length + '" class="muted empty">' + esc(tb.empty || 'No data in this period.') + '</td></tr>'
-    return rows.map(function (r: any) {
-      return '<tr' + (r.agent ? ' class="go" tabindex="0" data-agent="' + esc(r.agent) + '"' : '') + '>' + r.cells.map(function (c: any, i: number) {
-        var right = tb.cols[i] && tb.cols[i].right
-        return '<td class="' + (right ? 'r ' : '') + esc((c.c || '').indexOf('pill-') === 0 ? '' : c.c || '') + '">' + cell(c) + '</td>'
-      }).join('') + '</tr>'
-    }).join('')
+    return rows
+      .map(function (r: any) {
+        return (
+          '<tr' +
+          (r.agent ? ' class="go" tabindex="0" data-agent="' + esc(r.agent) + '"' : '') +
+          '>' +
+          r.cells
+            .map(function (c: any, i: number) {
+              var right = tb.cols[i] && tb.cols[i].right
+              return '<td class="' + (right ? 'r ' : '') + esc((c.c || '').indexOf('pill-') === 0 ? '' : c.c || '') + '">' + cell(c) + '</td>'
+            })
+            .join('') +
+          '</tr>'
+        )
+      })
+      .join('')
   }
   function tableHtml(tb: any) {
     var s = state.sort[tb.id]
-    var head = tb.cols.map(function (c: any, i: number) {
-      var mark = s && s.col === i ? (s.dir > 0 ? ' ▲' : ' ▼') : ''
-      return '<th class="' + (c.right ? 'r' : '') + '"><button data-sort="' + esc(tb.id) + '" data-col="' + i + '">' + esc(c.label) + '<span class="ar">' + mark + '</span></button></th>'
-    }).join('')
+    var head = tb.cols
+      .map(function (c: any, i: number) {
+        var mark = s && s.col === i ? (s.dir > 0 ? ' ▲' : ' ▼') : ''
+        return '<th class="' + (c.right ? 'r' : '') + '"><button data-sort="' + esc(tb.id) + '" data-col="' + i + '">' + esc(c.label) + '<span class="ar">' + mark + '</span></button></th>'
+      })
+      .join('')
     var count = tb.rows.length ? '<span class="cnt" id="cnt-' + esc(tb.id) + '">' + rowsFor(tb).length + ' / ' + tb.rows.length + '</span>' : ''
     return (
       '<div class="tbl">' +
-      (tb.title || tb.search ? '<div class="th"><h3>' + esc(tb.title || '') + '</h3>' + (tb.search ? '<input type="search" class="q" data-q="' + esc(tb.id) + '" placeholder="' + esc(tb.search) + '" value="' + esc(state.q[tb.id] || '') + '">' : '') + count + '</div>' : '') +
-      '<div class="tw"><table><thead><tr>' + head + '</tr></thead><tbody id="tb-' + esc(tb.id) + '">' + tbodyHtml(tb) + '</tbody></table></div></div>'
+      (tb.title || tb.search
+        ? '<div class="th"><h3>' +
+          esc(tb.title || '') +
+          '</h3>' +
+          (tb.search ? '<input type="search" class="q" data-q="' + esc(tb.id) + '" placeholder="' + esc(tb.search) + '" value="' + esc(state.q[tb.id] || '') + '">' : '') +
+          count +
+          '</div>'
+        : '') +
+      '<div class="tw"><table><thead><tr>' +
+      head +
+      '</tr></thead><tbody id="tb-' +
+      esc(tb.id) +
+      '">' +
+      tbodyHtml(tb) +
+      '</tbody></table></div></div>'
     )
   }
   function chartHtml(ch: any, id: string) {
-    var W = 760, H = 240, L = 52, R = 14, TP = 16, B = 30
+    var W = 760,
+      H = 240,
+      L = 52,
+      R = 14,
+      TP = 16,
+      B = 30
     var all: number[] = []
-    ch.series.forEach(function (s: any) { s.values.forEach(function (v: any) { if (v != null) all.push(v) }) })
+    ch.series.forEach(function (s: any) {
+      s.values.forEach(function (v: any) {
+        if (v != null) all.push(v)
+      })
+    })
     if (!all.length) return '<p class="muted">No data in this period.</p>'
     var raw = Math.max.apply(null, all) || 1
     var mag = Math.pow(10, Math.floor(Math.log10(raw / 4)))
-    var st = [1, 2, 2.5, 5, 10].map(function (m) { return m * mag }).filter(function (s) { return s * 4 >= raw })[0] || 10 * mag
+    var st =
+      [1, 2, 2.5, 5, 10]
+        .map(function (m) {
+          return m * mag
+        })
+        .filter(function (s) {
+          return s * 4 >= raw
+        })[0] || 10 * mag
     var max = st * 4
     var n = ch.labels.length
     var step = (W - L - R) / Math.max(1, n - 1)
-    var x = function (i: number) { return L + i * step }
-    var y = function (v: number) { return TP + (H - TP - B) * (1 - v / max) }
-    var fmt = function (v: number) { return v >= 1000 ? (v / 1000).toFixed(v % 1000 === 0 ? 0 : 1) + 'K' : String(Math.round(v)) }
+    var x = function (i: number) {
+      return L + i * step
+    }
+    var y = function (v: number) {
+      return TP + (H - TP - B) * (1 - v / max)
+    }
+    var fmt = function (v: number) {
+      return v >= 1000 ? (v / 1000).toFixed(v % 1000 === 0 ? 0 : 1) + 'K' : String(Math.round(v))
+    }
     var g = ''
-    for (var k = 0; k <= 4; k++) g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(st * k) + '" y2="' + y(st * k) + '" class="gl"/><text x="' + (L - 8) + '" y="' + (y(st * k) + 4) + '" text-anchor="end" class="ax">' + fmt(st * k) + '</text>'
+    for (var k = 0; k <= 4; k++)
+      g +=
+        '<line x1="' +
+        L +
+        '" x2="' +
+        (W - R) +
+        '" y1="' +
+        y(st * k) +
+        '" y2="' +
+        y(st * k) +
+        '" class="gl"/><text x="' +
+        (L - 8) +
+        '" y="' +
+        (y(st * k) + 4) +
+        '" text-anchor="end" class="ax">' +
+        fmt(st * k) +
+        '</text>'
     var every = Math.ceil(n / 12)
     for (var i = 0; i < n; i++) if (i % every === 0 || i === n - 1) g += '<text x="' + x(i) + '" y="' + (H - 8) + '" text-anchor="middle" class="ax">' + esc(ch.labels[i]) + '</text>'
     ch.series.forEach(function (s: any) {
-      var d = '', pen = false
+      var d = '',
+        pen = false
       s.values.forEach(function (v: any, i: number) {
-        if (v == null) { pen = false; return }
+        if (v == null) {
+          pen = false
+          return
+        }
         d += (pen ? 'L' : 'M') + x(i).toFixed(1) + ',' + y(v).toFixed(1)
         pen = true
       })
       g += '<path d="' + d + '" fill="none" stroke="' + esc(s.color) + '" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>'
     })
     g += '<line class="cur" id="cur-' + id + '" x1="0" x2="0" y1="' + TP + '" y2="' + (H - B) + '" style="display:none"/>'
-    for (var j = 0; j < n; j++) g += '<rect class="hit" data-chart="' + id + '" data-i="' + j + '" x="' + (x(j) - step / 2) + '" y="' + TP + '" width="' + Math.max(step, 6) + '" height="' + (H - TP - B) + '"/>'
-    var legend = ch.series.map(function (s: any) { return '<span><i style="background:' + esc(s.color) + '"></i>' + esc(s.name) + '</span>' }).join('')
-    return '<div class="legend">' + legend + '<span class="muted">Hover for daily values</span></div><div class="chart" id="ch-' + id + '"><svg viewBox="0 0 ' + W + ' ' + H + '" width="100%">' + g + '</svg><div class="tip" id="tip-' + id + '"></div></div>'
+    for (var j = 0; j < n; j++)
+      g += '<rect class="hit" data-chart="' + id + '" data-i="' + j + '" x="' + (x(j) - step / 2) + '" y="' + TP + '" width="' + Math.max(step, 6) + '" height="' + (H - TP - B) + '"/>'
+    var legend = ch.series
+      .map(function (s: any) {
+        return '<span><i style="background:' + esc(s.color) + '"></i>' + esc(s.name) + '</span>'
+      })
+      .join('')
+    return (
+      '<div class="legend">' +
+      legend +
+      '<span class="muted">Hover for daily values</span></div><div class="chart" id="ch-' +
+      id +
+      '"><svg viewBox="0 0 ' +
+      W +
+      ' ' +
+      H +
+      '" width="100%">' +
+      g +
+      '</svg><div class="tip" id="tip-' +
+      id +
+      '"></div></div>'
+    )
+  }
+  function dur(v: number) {
+    var t = Math.round(v)
+    return t < 60 ? t + 's' : Math.floor(t / 60) + 'm ' + (t % 60 < 10 ? '0' : '') + (t % 60) + 's'
+  }
+  // SLA daily trend: one metric at a time (they differ in scale), team average per day, dashed target line.
+  function trendHtml(tr: any) {
+    var mt = tr.metrics[state.tm] || tr.metrics[0]
+    var W = 760,
+      H = 240,
+      L = 56,
+      R = 14,
+      TP = 16,
+      B = 30
+    var vals = mt.values.filter(function (v: any) {
+      return v != null
+    })
+    if (!vals.length) return '<p class="muted">No data in this period.</p>'
+    var unit = mt.target >= 300 ? 60 : mt.target >= 120 ? 30 : 15
+    var max = Math.ceil((Math.max(mt.target * 1.25, Math.max.apply(null, vals)) * 1.05) / (unit * 4)) * unit * 4
+    var n = tr.labels.length
+    var step = (W - L - R) / Math.max(1, n - 1)
+    var x = function (i: number) {
+      return L + i * step
+    }
+    var y = function (v: number) {
+      return TP + (H - TP - B) * (1 - v / max)
+    }
+    var g = ''
+    for (var k = 0; k <= 4; k++)
+      g +=
+        '<line x1="' +
+        L +
+        '" x2="' +
+        (W - R) +
+        '" y1="' +
+        y((max * k) / 4) +
+        '" y2="' +
+        y((max * k) / 4) +
+        '" class="gl"/><text x="' +
+        (L - 8) +
+        '" y="' +
+        (y((max * k) / 4) + 4) +
+        '" text-anchor="end" class="ax">' +
+        dur((max * k) / 4) +
+        '</text>'
+    var every = Math.ceil(n / 12)
+    for (var i = 0; i < n; i++) if (i % every === 0 || i === n - 1) g += '<text x="' + x(i) + '" y="' + (H - 8) + '" text-anchor="middle" class="ax">' + esc(tr.labels[i]) + '</text>'
+    g +=
+      '<line x1="' +
+      L +
+      '" x2="' +
+      (W - R) +
+      '" y1="' +
+      y(mt.target) +
+      '" y2="' +
+      y(mt.target) +
+      '" stroke="#15803d" stroke-width="1.4" stroke-dasharray="5 4"/><text x="' +
+      (L + 6) +
+      '" y="' +
+      (y(mt.target) - 5) +
+      '" text-anchor="start" font-size="10.5" fill="#15803d" font-weight="600">Target ' +
+      dur(mt.target) +
+      '</text>'
+    var d = '',
+      pen = false,
+      dots = '',
+      over = 0,
+      measured = 0
+    mt.values.forEach(function (v: any, i: number) {
+      if (v == null) {
+        pen = false
+        return
+      }
+      d += (pen ? 'L' : 'M') + x(i).toFixed(1) + ',' + y(v).toFixed(1)
+      pen = true
+      measured++
+      var bad = v > mt.target
+      if (bad) over++
+      dots += '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(v).toFixed(1) + '" r="' + (bad ? 4.5 : 3) + '" fill="' + (bad ? '#c2410c' : esc(mt.color)) + '" stroke="#fff" stroke-width="1.5"/>'
+    })
+    g += '<path d="' + d + '" fill="none" stroke="' + esc(mt.color) + '" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>' + dots
+    g += '<line class="cur" id="cur-trend" x1="0" x2="0" y1="' + TP + '" y2="' + (H - B) + '" style="display:none"/>'
+    for (var j = 0; j < n; j++)
+      g += '<rect class="hit" data-chart="trend" data-i="' + j + '" x="' + (x(j) - step / 2) + '" y="' + TP + '" width="' + Math.max(step, 6) + '" height="' + (H - TP - B) + '"/>'
+    var btns = tr.metrics
+      .map(function (m: any, i: number) {
+        return '<button data-tm="' + i + '" class="' + (m === mt ? 'on' : '') + '">' + esc(m.name) + '</button>'
+      })
+      .join('')
+    return (
+      '<div class="tm">' +
+      btns +
+      '<span class="muted">Team average per day, weighted by chats · dashed line = target</span></div>' +
+      '<div class="legend"><span><i style="background:' +
+      esc(mt.color) +
+      '"></i>' +
+      esc(mt.name) +
+      '</span><span><i style="background:#c2410c"></i>Above target: ' +
+      over +
+      ' of ' +
+      measured +
+      ' days</span><span class="muted">Hover for daily values</span></div>' +
+      '<div class="chart" id="ch-trend"><svg viewBox="0 0 ' +
+      W +
+      ' ' +
+      H +
+      '" width="100%">' +
+      g +
+      '</svg><div class="tip" id="tip-trend"></div></div>'
+    )
+  }
+  function trendFor() {
+    var s = T().sections.filter(function (x: any) {
+      return x.id === 'sla'
+    })[0]
+    return s && s.trend
   }
   function sectionHtml(s: any) {
     return (
-      '<section id="s-' + esc(s.id) + '" data-sec="' + esc(s.id) + '"><h2>' + esc(s.title) + '</h2><p class="intro">' + esc(s.intro) + (s.id === 'sla' || s.id === 'qa' ? '<span class="scr"> Click an agent to see ' + (s.id === 'sla' ? 'weekly detail and QA findings' : 'all of their findings') + '.</span>' : '') + '</p>' +
+      '<section id="s-' +
+      esc(s.id) +
+      '" data-sec="' +
+      esc(s.id) +
+      '"><h2>' +
+      esc(s.title) +
+      '</h2><p class="intro">' +
+      esc(s.intro) +
+      (s.id === 'sla' || s.id === 'qa' ? '<span class="scr"> Click an agent to see ' + (s.id === 'sla' ? 'weekly detail and QA findings' : 'all of their findings') + '.</span>' : '') +
+      '</p>' +
       findingsHtml(s.findings) +
       (s.tiles.length ? '<div class="tiles">' + s.tiles.map(tile).join('') + '</div>' : '') +
       (s.chart ? '<h3>' + (M.kind === 'daily' ? 'Last 14 days' : 'Daily conversations') + '</h3>' + chartHtml(s.chart, s.id) : '') +
-      '<div class="tables' + (s.id === 'qa' ? ' qa' : '') + '">' + s.tables.map(tableHtml).join('') + '</div></section>'
+      (s.trend ? '<h3>Daily trend' + (M.kind === 'daily' ? ' · last 14 days' : '') + '</h3><div id="trend-box">' + trendHtml(s.trend) + '</div>' : '') +
+      '<div class="tables' +
+      (s.id === 'qa' ? ' qa' : '') +
+      '">' +
+      s.tables.map(tableHtml).join('') +
+      '</div></section>'
     )
   }
   function navHtml() {
     var t = T()
-    var items = [['summary', 'Summary']].concat(t.sections.map(function (s: any) { return [s.id, s.title] })).concat([['glossary', 'Definitions']])
-    var teams = M.teamOrder.length > 1
-      ? '<div class="nl">Team</div><div class="seg">' + M.teamOrder.map(function (k: string) { return '<button data-team="' + esc(k) + '" class="' + (k === state.team ? 'on' : '') + '">' + (k === 'all' ? 'All' : esc(k)) + '</button>' }).join('') + '</div><p class="hint">Applies to SLA and QA. Chat volume always covers both teams.</p>'
-      : ''
+    var items = [['summary', 'Summary']]
+      .concat(
+        t.sections.map(function (s: any) {
+          return [s.id, s.title]
+        }),
+      )
+      .concat([['glossary', 'Definitions']])
+    var teams =
+      M.teamOrder.length > 1
+        ? '<div class="nl">Team</div><div class="seg">' +
+          M.teamOrder
+            .map(function (k: string) {
+              return '<button data-team="' + esc(k) + '" class="' + (k === state.team ? 'on' : '') + '">' + (k === 'all' ? 'All' : esc(k)) + '</button>'
+            })
+            .join('') +
+          '</div><p class="hint">Applies to SLA and QA. Chat volume always covers both teams.</p>'
+        : ''
     return (
-      '<div class="brand">' + (LOGO ? '<img src="' + esc(LOGO) + '" alt="HeyVIP">' : '<b>HeyVIP</b>') + '</div>' +
-      '<div class="nk">' + esc(M.kindLabel) + '</div><div class="np">' + esc(M.period) + '</div>' +
-      '<div class="nl">Contents</div><nav>' + items.map(function (it) { return '<a href="#s-' + esc(it[0]) + '" data-nav="' + esc(it[0]) + '">' + esc(it[1]) + '</a>' }).join('') + '</nav>' +
+      '<div class="brand">' +
+      (LOGO ? '<img src="' + esc(LOGO) + '" alt="HeyVIP">' : '<b>HeyVIP</b>') +
+      '</div>' +
+      '<div class="nk">' +
+      esc(M.kindLabel) +
+      '</div><div class="np">' +
+      esc(M.period) +
+      '</div>' +
+      '<div class="nl">Contents</div><nav>' +
+      items
+        .map(function (it) {
+          return '<a href="#s-' + esc(it[0]) + '" data-nav="' + esc(it[0]) + '">' + esc(it[1]) + '</a>'
+        })
+        .join('') +
+      '</nav>' +
       teams +
       '<div class="actions"><button id="b-print">Print / PDF</button><button id="b-reset">Reset</button></div>'
     )
@@ -168,20 +439,47 @@ function reportRuntime() {
   function render() {
     var t = T()
     app.innerHTML =
-      '<div class="shell"><aside class="side">' + navHtml() + '</aside><main>' +
-      '<header class="hero"><div class="kind">' + esc(M.kindLabel) + '</div><h1>' + esc(M.period) + '</h1><div class="sub">' + esc(M.subtitle) + ' · ' + (state.team === 'all' ? 'All teams' : esc(state.team)) + '</div></header>' +
+      '<div class="shell"><aside class="side">' +
+      navHtml() +
+      '</aside><main>' +
+      '<header class="hero"><div class="kind">' +
+      esc(M.kindLabel) +
+      '</div><h1>' +
+      esc(M.period) +
+      '</h1><div class="sub">' +
+      esc(M.subtitle) +
+      ' · ' +
+      (state.team === 'all' ? 'All teams' : esc(state.team)) +
+      '</div></header>' +
       '<section id="s-summary" data-sec="summary"><h2>Summary</h2><p class="intro">The headline numbers for this period.<span class="scr"> Click a card to open its section.</span> Arrows compare with the previous period: green is better, red is worse.</p>' +
-      '<div class="tiles">' + t.summary.map(tile).join('') + '</div><h3>Key findings</h3>' + findingsHtml(t.findings) + '</section>' +
+      '<div class="tiles">' +
+      t.summary.map(tile).join('') +
+      '</div><h3>Key findings</h3>' +
+      findingsHtml(t.findings) +
+      '</section>' +
       t.sections.map(sectionHtml).join('') +
       '<section id="s-glossary" data-sec="glossary"><h2>Definitions</h2><p class="intro">How each figure in this report is calculated.</p><dl class="gl">' +
-      M.glossary.map(function (g: any) { return '<dt>' + esc(g.term) + '</dt><dd>' + esc(g.text) + '</dd>' }).join('') + '</dl></section>' +
-      '<footer>Source: INR Google Sheets (chat report, skill report, mistake report)' + (M.synced ? ', last synced ' + esc(M.synced) : '') + '. Generated ' + esc(M.generated) + ' · HeyVIP Dashboard</footer>' +
+      M.glossary
+        .map(function (g: any) {
+          return '<dt>' + esc(g.term) + '</dt><dd>' + esc(g.text) + '</dd>'
+        })
+        .join('') +
+      '</dl></section>' +
+      '<footer>Source: INR Google Sheets (chat report, skill report, mistake report)' +
+      (M.synced ? ', last synced ' + esc(M.synced) : '') +
+      '. Generated ' +
+      esc(M.generated) +
+      ' · HeyVIP Dashboard</footer>' +
       '</main></div><div class="scrim" id="scrim"></div><aside class="drawer" id="drawer" aria-hidden="true"></aside>'
     spy()
   }
   function refreshTable(id: string) {
     var tb: any = null
-    T().sections.forEach(function (s: any) { s.tables.forEach(function (x: any) { if (x.id === id) tb = x }) })
+    T().sections.forEach(function (s: any) {
+      s.tables.forEach(function (x: any) {
+        if (x.id === id) tb = x
+      })
+    })
     if (!tb) return
     document.getElementById('tb-' + id)!.innerHTML = tbodyHtml(tb)
     var c = document.getElementById('cnt-' + id)
@@ -193,13 +491,40 @@ function reportRuntime() {
     var d = document.getElementById('drawer')!
     var mini = function (tb: any) {
       if (!tb.rows.length) return ''
-      var head = tb.cols.map(function (c: any) { return '<th class="' + (c.right ? 'r' : '') + '"><span class="thx">' + esc(c.label) + '</span></th>' }).join('')
-      var body = tb.rows.map(function (r: any) { return '<tr>' + r.cells.map(function (c: any, i: number) { return '<td class="' + (tb.cols[i].right ? 'r ' : '') + esc((c.c || '').indexOf('pill-') === 0 ? '' : c.c || '') + '">' + cell(c) + '</td>' }).join('') + '</tr>' }).join('')
+      var head = tb.cols
+        .map(function (c: any) {
+          return '<th class="' + (c.right ? 'r' : '') + '"><span class="thx">' + esc(c.label) + '</span></th>'
+        })
+        .join('')
+      var body = tb.rows
+        .map(function (r: any) {
+          return (
+            '<tr>' +
+            r.cells
+              .map(function (c: any, i: number) {
+                return '<td class="' + (tb.cols[i].right ? 'r ' : '') + esc((c.c || '').indexOf('pill-') === 0 ? '' : c.c || '') + '">' + cell(c) + '</td>'
+              })
+              .join('') +
+            '</tr>'
+          )
+        })
+        .join('')
       return '<h3>' + esc(tb.title || '') + '</h3><div class="tw"><table><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table></div>'
     }
     d.innerHTML =
-      '<div class="dh"><div><h2>' + esc(a.name) + '</h2><div class="sub">' + (a.id !== '–' ? 'PSD ID ' + esc(a.id) + ' · ' : '') + esc(a.team) + (a.status.t ? ' · <span class="pill ' + esc(a.status.c) + '">' + esc(a.status.t) + '</span>' : '') + '</div></div><button id="d-close" aria-label="Close">✕</button></div>' +
-      '<div class="db"><div class="tiles sm">' + a.tiles.map(tile).join('') + '</div>' + mini(a.weeks) + (a.mistakes.rows.length ? mini(a.mistakes) : '<h3>QA findings</h3><p class="muted">No findings in this period.</p>') + '</div>'
+      '<div class="dh"><div><h2>' +
+      esc(a.name) +
+      '</h2><div class="sub">' +
+      (a.id !== '–' ? 'PSD ID ' + esc(a.id) + ' · ' : '') +
+      esc(a.team) +
+      (a.status.t ? ' · <span class="pill ' + esc(a.status.c) + '">' + esc(a.status.t) + '</span>' : '') +
+      '</div></div><button id="d-close" aria-label="Close">✕</button></div>' +
+      '<div class="db"><div class="tiles sm">' +
+      a.tiles.map(tile).join('') +
+      '</div>' +
+      mini(a.weeks) +
+      (a.mistakes.rows.length ? mini(a.mistakes) : '<h3>QA findings</h3><p class="muted">No findings in this period.</p>') +
+      '</div>'
     d.classList.add('open')
     d.setAttribute('aria-hidden', 'false')
     document.getElementById('scrim')!.classList.add('open')
@@ -215,32 +540,51 @@ function reportRuntime() {
   function spy() {
     if (io) io.disconnect()
     if (!('IntersectionObserver' in window)) return
-    io = new IntersectionObserver(function (entries: any[]) {
-      entries.forEach(function (e) {
-        if (!e.isIntersecting) return
-        var id = e.target.getAttribute('data-sec')
-        document.querySelectorAll('[data-nav]').forEach(function (a: any) { a.classList.toggle('on', a.getAttribute('data-nav') === id) })
-      })
-    }, { rootMargin: '-15% 0px -70% 0px' })
-    document.querySelectorAll('[data-sec]').forEach(function (s) { io.observe(s) })
+    io = new IntersectionObserver(
+      function (entries: any[]) {
+        entries.forEach(function (e) {
+          if (!e.isIntersecting) return
+          var id = e.target.getAttribute('data-sec')
+          document.querySelectorAll('[data-nav]').forEach(function (a: any) {
+            a.classList.toggle('on', a.getAttribute('data-nav') === id)
+          })
+        })
+      },
+      { rootMargin: '-15% 0px -70% 0px' },
+    )
+    document.querySelectorAll('[data-sec]').forEach(function (s) {
+      io.observe(s)
+    })
   }
   function chartFor(id: string) {
-    var s = T().sections.filter(function (x: any) { return x.id === id })[0]
+    var s = T().sections.filter(function (x: any) {
+      return x.id === id
+    })[0]
     return s && s.chart
   }
 
   app.addEventListener('click', function (e: any) {
-    var el = e.target.closest('[data-sort],[data-team],[data-jump],[data-nav],[data-agent],#b-print,#b-reset')
+    var el = e.target.closest('[data-sort],[data-team],[data-jump],[data-nav],[data-agent],[data-tm],#b-print,#b-reset')
     if (!el) {
       if (e.target.closest('#d-close') || e.target.id === 'scrim') closeAgent()
       return
     }
+    if (el.hasAttribute('data-tm')) {
+      state.tm = +el.getAttribute('data-tm')
+      var box = document.getElementById('trend-box'),
+        tr = trendFor()
+      if (box && tr) box.innerHTML = trendHtml(tr)
+      return
+    }
     if (el.hasAttribute('data-sort')) {
-      var id = el.getAttribute('data-sort'), col = +el.getAttribute('data-col')
+      var id = el.getAttribute('data-sort'),
+        col = +el.getAttribute('data-col')
       var cur = state.sort[id]
       state.sort[id] = cur && cur.col === col ? { col: col, dir: -cur.dir } : { col: col, dir: 1 }
       var th = el.closest('table').querySelectorAll('th .ar')
-      th.forEach(function (a: any, i: number) { a.textContent = i === col ? (state.sort[id].dir > 0 ? ' ▲' : ' ▼') : '' })
+      th.forEach(function (a: any, i: number) {
+        a.textContent = i === col ? (state.sort[id].dir > 0 ? ' ▲' : ' ▼') : ''
+      })
       refreshTable(id)
     } else if (el.hasAttribute('data-team')) {
       state.team = el.getAttribute('data-team')
@@ -256,7 +600,7 @@ function reportRuntime() {
     } else if (el.id === 'b-print') {
       window.print()
     } else if (el.id === 'b-reset') {
-      state = { team: M.initialTeam, sort: {}, q: {} }
+      state = { team: M.initialTeam, sort: {}, q: {}, tm: 0 }
       render()
       window.scrollTo(0, 0)
     }
@@ -277,16 +621,57 @@ function reportRuntime() {
   app.addEventListener('mousemove', function (e: any) {
     var r = e.target.closest && e.target.closest('rect.hit')
     if (!r) return
-    var id = r.getAttribute('data-chart'), i = +r.getAttribute('data-i')
+    var id = r.getAttribute('data-chart'),
+      i = +r.getAttribute('data-i')
+    if (id === 'trend') {
+      var tr = trendFor()
+      if (!tr) return
+      var mt = tr.metrics[state.tm] || tr.metrics[0],
+        v = mt.values[i]
+      var ttip = document.getElementById('tip-trend')!,
+        tline = document.getElementById('cur-trend')!,
+        tbox = document.getElementById('ch-trend')!
+      var tcx = +r.getAttribute('x') + +r.getAttribute('width') / 2
+      tline.setAttribute('x1', String(tcx))
+      tline.setAttribute('x2', String(tcx))
+      tline.style.display = ''
+      ttip.innerHTML =
+        '<b>' +
+        esc(tr.long[i]) +
+        '</b>' +
+        tr.detail[i]
+          .map(function (t: string) {
+            return '<div>' + esc(t) + '</div>'
+          })
+          .join('') +
+        (v == null ? '' : '<div style="color:' + (v > mt.target ? '#fdba74' : '#86efac') + '">' + esc(mt.name) + ' ' + (v > mt.target ? 'above' : 'within') + ' target</div>')
+      var tb = tbox.getBoundingClientRect(),
+        tpx = e.clientX - tb.left
+      ttip.style.display = 'block'
+      ttip.style.left = Math.min(Math.max(8, tpx + 14), tb.width - ttip.offsetWidth - 8) + 'px'
+      return
+    }
     var ch = chartFor(id)
     if (!ch) return
-    var tip = document.getElementById('tip-' + id)!, line = document.getElementById('cur-' + id)!, box = document.getElementById('ch-' + id)!
+    var tip = document.getElementById('tip-' + id)!,
+      line = document.getElementById('cur-' + id)!,
+      box = document.getElementById('ch-' + id)!
     var cx = +r.getAttribute('x') + +r.getAttribute('width') / 2
     line.setAttribute('x1', String(cx))
     line.setAttribute('x2', String(cx))
     line.style.display = ''
-    tip.innerHTML = '<b>' + esc(ch.long[i]) + '</b>' + ch.series.map(function (s: any) { var v = s.values[i]; return '<div><i style="background:' + esc(s.color) + '"></i>' + esc(s.name) + '<span>' + (v == null ? 'N/A' : Number(v).toLocaleString('en-US')) + '</span></div>' }).join('')
-    var bw = box.getBoundingClientRect(), px = e.clientX - bw.left
+    tip.innerHTML =
+      '<b>' +
+      esc(ch.long[i]) +
+      '</b>' +
+      ch.series
+        .map(function (s: any) {
+          var v = s.values[i]
+          return '<div><i style="background:' + esc(s.color) + '"></i>' + esc(s.name) + '<span>' + (v == null ? 'N/A' : Number(v).toLocaleString('en-US')) + '</span></div>'
+        })
+        .join('')
+    var bw = box.getBoundingClientRect(),
+      px = e.clientX - bw.left
     tip.style.display = 'block'
     tip.style.left = Math.min(Math.max(8, px + 14), bw.width - tip.offsetWidth - 8) + 'px'
   })
@@ -294,7 +679,8 @@ function reportRuntime() {
     var r = e.target.closest && e.target.closest('rect.hit')
     if (!r) return
     var id = r.getAttribute('data-chart')
-    var tip = document.getElementById('tip-' + id), line = document.getElementById('cur-' + id)
+    var tip = document.getElementById('tip-' + id),
+      line = document.getElementById('cur-' + id)
     if (tip) tip.style.display = 'none'
     if (line) line.style.display = 'none'
   })
@@ -337,6 +723,7 @@ h2{margin:0 0 6px;font-size:17px}h3{margin:18px 0 8px;font-size:13px;color:#3741
 .t-g{color:#15803d}.t-b{color:#c2410c}.t-n{color:#6b7280}
 .i{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:50%;border:1px solid #9ca3af;color:#6b7280;font:600 9px/1 Georgia,serif;cursor:help}
 .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:11.5px;color:#4b5563;margin-bottom:2px}.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}.legend .muted{margin-left:auto}
+.tm{display:flex;gap:6px;align-items:center;margin:2px 0 8px;font-size:11.5px}.tm button{border:1px solid #d5d9e2;background:#fff;border-radius:7px;padding:3px 12px;font-family:inherit;font-size:12px;font-weight:600;cursor:pointer;color:#374151}.tm button.on{background:#2563eb;border-color:#2563eb;color:#fff}.tm .muted{margin-left:auto}
 .chart{position:relative}svg .gl{stroke:#eceff3}svg .ax{font-size:10px;fill:#6b7280}svg .cur{stroke:#9ca3af;stroke-dasharray:3 3}svg .hit{fill:transparent;cursor:crosshair}
 .tip{display:none;position:absolute;top:8px;min-width:170px;background:#111827;color:#fff;border-radius:8px;padding:8px 10px;font-size:11.5px;pointer-events:none;box-shadow:0 6px 18px rgba(0,0,0,.2)}
 .tip div{display:flex;align-items:center;gap:6px;margin-top:3px}.tip i{width:8px;height:8px;border-radius:50%}.tip span{margin-left:auto;font-weight:700;font-variant-numeric:tabular-nums}

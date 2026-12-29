@@ -143,7 +143,15 @@ export function TeamScope({ children }: { children: ReactNode }) {
   const value = useMemo(() => {
     if (team === 'all') return parent
     const ds = parent.dataset
-    return { ...parent, dataset: { ...ds, agentWeekly: ds.agentWeekly.filter((r) => r.team === team), mistakes: ds.mistakes.filter((r) => (r.team ?? 'Internal') === team) } }
+    return {
+      ...parent,
+      dataset: {
+        ...ds,
+        agentWeekly: ds.agentWeekly.filter((r) => r.team === team),
+        agentDaily: ds.agentDaily?.filter((r) => r.team === team),
+        mistakes: ds.mistakes.filter((r) => (r.team ?? 'Internal') === team),
+      },
+    }
   }, [parent, team])
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>
 }

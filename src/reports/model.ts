@@ -26,6 +26,7 @@ import {
   volumeTotals,
   weekdayProfile,
   weeksForRange,
+  slaRowsForRange,
   type SlaMetric,
 } from '../../shared/kpi'
 import { fmtDate, fmtDuration, fmtInt, fmtMonth, fmtPct, fmtTarget } from '../lib/format'
@@ -76,6 +77,14 @@ export interface ChartM {
   long: string[]
   series: { name: string; color: string; values: (number | null)[] }[]
 }
+/** SLA daily trend: one metric shown at a time, team average per day with its target. */
+export interface TrendM {
+  labels: string[]
+  long: string[]
+  metrics: { name: string; color: string; target: number; values: (number | null)[] }[]
+  /** Tooltip lines per day */
+  detail: string[][]
+}
 export interface SectionM {
   id: ReportSection
   title: string
@@ -83,6 +92,7 @@ export interface SectionM {
   findings: string[]
   tiles: TileM[]
   chart?: ChartM
+  trend?: TrendM
   tables: TableM[]
 }
 export interface AgentM {
@@ -127,6 +137,33 @@ export interface ReportInput {
 }
 
 // ------------------------------------------------------------------ helpers
+
+/** Team average per day (weighted by chats) of FRT / MRT / AHT, from the daily rows. Undefined when the period has none. */
+function slaTrend(data: Dataset, range: DateRange): TrendM | undefined {
+  const rows = (data.agentDaily ?? []).filter((d) => d.date >= range.from && d.date <= range.to)
+  if (!rows.length) return undefined
+  const days = eachDay(range)
+  const sums = days.map((iso) => {
+    const rs = rows.filter((r) => r.date === iso)
+    const chats = rs.reduce((n, r) => n + r.chats, 0)
+    const avg = (f: 'frtSec' | 'mrtSec' | 'ahtSec' | 'csatRate') => {
+      const w = rs.filter((r) => r[f] !== null)
+      const c = w.reduce((n, r) => n + r.chats, 0)
+      return c ? w.reduce((n, r) => n + (r[f] as number) * r.chats, 0) / c : null
+    }
+    return { chats, frt: avg('frtSec'), mrt: avg('mrtSec'), aht: avg('ahtSec'), csat: avg('csatRate') }
+  })
+  return {
+    labels: days.map((d) => fmtDate(d, { day: 'numeric', month: 'short' })),
+    long: days.map((d) => fmtDate(d, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })),
+    metrics: [
+      { name: 'FRT', color: '#f97316', target: SLA_TARGETS.frtSec, values: sums.map((x) => x.frt) },
+      { name: 'MRT', color: '#2563eb', target: SLA_TARGETS.mrtSec, values: sums.map((x) => x.mrt) },
+      { name: 'AHT', color: '#db2777', target: SLA_TARGETS.ahtSec, values: sums.map((x) => x.aht) },
+    ],
+    detail: sums.map((x) => (x.chats ? [`Chats ${fmtInt(x.chats)}`, `FRT ${fmtDuration(x.frt)} · MRT ${fmtDuration(x.mrt)}`, `AHT ${fmtDuration(x.aht)} · CSAT ${fmtPct(x.csat, 2)}`] : ['No chats'])),
+  }
+}
 
 const COLORS = { total: '#111827', agent: '#2563eb', bot: '#ea7a1a' }
 
@@ -276,7 +313,14 @@ function buildTeam(input: ReportInput, team: TeamKey, prev: DateRange, prevLabel
   const { kind, range, sections } = input
   const has = (s: ReportSection) => sections.includes(s) && !(s === 'peaks' && kind === 'daily')
   const data: Dataset =
-    team === 'all' ? input.data : { ...input.data, agentWeekly: input.data.agentWeekly.filter((r) => r.team === team), mistakes: input.data.mistakes.filter((r) => (r.team ?? 'Internal') === team) }
+    team === 'all'
+      ? input.data
+      : {
+          ...input.data,
+          agentWeekly: input.data.agentWeekly.filter((r) => r.team === team),
+          agentDaily: input.data.agentDaily?.filter((r) => r.team === team),
+          mistakes: input.data.mistakes.filter((r) => (r.team ?? 'Internal') === team),
+        }
 
   const cur = filterDaily(data.daily, range)
   const pre = filterDaily(data.daily, prev)
@@ -462,18 +506,27 @@ function buildTeam(input: ReportInput, team: TeamKey, prev: DateRange, prevLabel
 
   // ---------------- SLA
   if (has('sla')) {
-    const weeks = weeksForRange(data.agentWeekly, range)
+    // Exact days where the Skill report has daily rows (2027); reporting weeks for weekly years (2026).
+    const weeks = slaRowsForRange(data.agentWeekly, data.agentDaily, range)
+    const detailWeeks = weeksForRange(data.agentWeekly, range)
+    const dayRows = weeks.filter((w) => w.weekIndex === 0)
+    const weekRows = weeks.filter((w) => w.weekIndex !== 0)
     const t = teamSummary(weeks)
-    const pt = teamSummary(weeksForRange(data.agentWeekly, prev))
+    const pt = teamSummary(slaRowsForRange(data.agentWeekly, data.agentDaily, prev))
     const list = summariseAgents(weeks)
       .filter((a) => (a.chats ?? 0) > 0)
       .sort((a, b) => (b.chats ?? 0) - (a.chats ?? 0))
     const comp = slaCompliance(list)
     const mistakes = mistakesInRange(data.mistakes, range)
     const target = (m: SlaMetric) => `Target ≤ ${fmtTarget(SLA_TARGETS[m])}`
-    const span = weeks.length
-      ? `${fmtDate(weeks.reduce((a, w) => (w.weekStart < a ? w.weekStart : a), weeks[0].weekStart))} – ${fmtDate(weeks.reduce((a, w) => (w.weekEnd > a ? w.weekEnd : a), weeks[0].weekEnd))}`
-      : null
+    const spanOf = (rows: typeof weeks) =>
+      rows.length
+        ? `${fmtDate(rows.reduce((a, w) => (w.weekStart < a ? w.weekStart : a), rows[0].weekStart))} – ${fmtDate(rows.reduce((a, w) => (w.weekEnd > a ? w.weekEnd : a), rows[0].weekEnd))}`
+        : null
+    const dayCount = new Set(dayRows.map((d) => d.weekStart)).size
+    const how = dayRows.length
+      ? `for exactly the days in this period (${spanOf(dayRows)}, ${dayCount} ${dayCount === 1 ? 'day' : 'days'} with data) and weighted by each day's chats${weekRows.length ? `; the part from a weekly Skill report uses the reporting weeks that overlap the period (${spanOf(weekRows)}), weighted by each week's chats` : ''}`
+      : `averaged over the reporting weeks that overlap this period${spanOf(weekRows) ? ` (${spanOf(weekRows)})` : ''} and weighted by each week's chats`
     const counts = { good: 0, normal: 0, average: 0 }
     for (const a of list) {
       const s = slaStatus(a)
@@ -490,7 +543,8 @@ function buildTeam(input: ReportInput, team: TeamKey, prev: DateRange, prevLabel
 
     for (const a of list) {
       const key = `${a.team}|${a.agentId}`
-      const aw = weeks.filter((w) => w.agentId === a.agentId && w.team === a.team).sort((x, y) => x.weekStart.localeCompare(y.weekStart))
+      const aw = detailWeeks.filter((w) => w.agentId === a.agentId && w.team === a.team).sort((x, y) => x.weekStart.localeCompare(y.weekStart))
+      const ad = dayRows.filter((w) => w.agentId === a.agentId && w.team === a.team).length
       const am = mistakes.filter((m) => matchAgent(list, m.agentName, m.team, m.agentId) === a).sort((x, y) => y.date.localeCompare(x.date))
       agents[key] = {
         key,
@@ -499,7 +553,7 @@ function buildTeam(input: ReportInput, team: TeamKey, prev: DateRange, prevLabel
         team: a.team,
         status: statusCell(slaStatus(a)),
         tiles: [
-          { label: 'Chats', value: fmtInt(a.chats), deltas: [], note: `${aw.length} reporting weeks` },
+          { label: 'Chats', value: fmtInt(a.chats), deltas: [], note: ad ? `${ad} ${ad === 1 ? 'day' : 'days'} with chats` : `${aw.length} reporting weeks` },
           { label: 'FRT', value: fmtDuration(a.frtSec), deltas: [], note: target('frtSec') },
           { label: 'MRT', value: fmtDuration(a.mrtSec), deltas: [], note: target('mrtSec') },
           { label: 'AHT', value: fmtDuration(a.ahtSec), deltas: [], note: target('ahtSec') },
@@ -528,7 +582,7 @@ function buildTeam(input: ReportInput, team: TeamKey, prev: DateRange, prevLabel
     out.push({
       id: 'sla',
       title: SECTION_LABEL.sla,
-      intro: `Response metrics per agent from the Skill report, averaged over the reporting weeks that overlap this period${span ? ` (${span})` : ''} and weighted by each week's chats. Green values meet the target, red values miss it. Status: Good = all three targets met, Normal = two, Average = one or none.`,
+      intro: `Response metrics per agent from the Skill report, ${how}. Green values meet the target, red values miss it. Status: Good = all three targets met, Normal = two, Average = one or none.`,
       findings: fs,
       tiles: [
         {
@@ -554,6 +608,7 @@ function buildTeam(input: ReportInput, team: TeamKey, prev: DateRange, prevLabel
         },
         { label: 'CSAT (rating rate)', value: fmtPct(t.csatRate, 2), deltas: [delta(ptsChange(t.csatRate, pt.csatRate), 'pts', prevLabel)], note: `${list.length} agents`, explain: DEF.csat },
       ],
+      trend: slaTrend(data, kind === 'daily' ? { from: addDays(range.from, -13), to: range.from } : range),
       tables: [
         {
           id: 'agents',
@@ -603,7 +658,7 @@ function buildTeam(input: ReportInput, team: TeamKey, prev: DateRange, prevLabel
     const pm = mistakesInRange(data.mistakes, prev)
     const types = [...countBy(m, (r) => r.type).entries()].sort((a, b) => b[1] - a[1])
     const byAgent = [...countBy(m, (r) => r.agentName).entries()].sort((a, b) => b[1] - a[1])
-    const skillAgents = summariseAgents(weeksForRange(data.agentWeekly, range))
+    const skillAgents = summariseAgents(slaRowsForRange(data.agentWeekly, data.agentDaily, range))
     const fs: string[] = []
     if (m.length) {
       fs.push(

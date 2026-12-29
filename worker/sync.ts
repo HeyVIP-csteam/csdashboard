@@ -13,7 +13,7 @@ import { Hono } from 'hono'
 import { MONTHS, dailyToWeekly, isDailySkillTab, monthOfTab, parseChatTab, parseDailySkillTab, parseDropdown, parseMistakeTab, parseSkillTab, type DailySkillRow, type Rows } from '../shared/parsers'
 import { separateReusedIds } from '../shared/agents'
 import type { DataSource, SourceKind, Team } from '../shared/sources'
-import type { AgentWeekly, DailyVolume, Dataset, Freshness, QaMistake, Team as AgentTeam } from '../shared/types'
+import type { AgentDaily, AgentWeekly, DailyVolume, Dataset, Freshness, QaMistake, Team as AgentTeam } from '../shared/types'
 import { requirePermission } from './auth'
 import type { AppEnv, Env } from './env'
 import { GoogleApiError, GoogleConfigError, batchGetValues, getSpreadsheetMeta } from './google'
@@ -43,6 +43,7 @@ interface SourceRow {
 type Parsed = {
   daily?: DailyVolume[]
   agentWeekly?: AgentWeekly[]
+  agentDaily?: AgentDaily[]
   mistakes?: QaMistake[]
   /** Skill report layout found in the sheet: 'weekly' (2026) or 'daily' (2027 DAILY SKILL REPORT) */
   layout?: 'weekly' | 'daily'
@@ -112,6 +113,7 @@ export async function syncSource(env: Env, id: string, trigger: 'manual' | 'auto
     })
     if (dailyRows.length || parsed.layout === 'daily') {
       ;(parsed.agentWeekly ??= []).push(...dailyToWeekly(dailyRows))
+      parsed.agentDaily = dailyRows
       const ids = new Map(dailyRows.map((r) => [`${r.team}|${r.agentId}`, r.team]))
       parsed.summary = {
         agents: ids.size,
@@ -207,6 +209,7 @@ data.get('/data', requirePermission('viewDashboard'), async (c) => {
     const p = JSON.parse(r.rows_json) as Parsed
     if (p.daily) ds.daily.push(...p.daily)
     if (p.agentWeekly) ds.agentWeekly.push(...p.agentWeekly)
+    if (p.agentDaily) (ds.agentDaily ??= []).push(...p.agentDaily)
     if (p.mistakes) ds.mistakes.push(...p.mistakes)
     for (const w of JSON.parse(r.warnings) as string[]) ds.warnings!.push({ source: r.source_id, message: w })
   }

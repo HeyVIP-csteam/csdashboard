@@ -21,7 +21,7 @@ export function namesCompatible(a: string, b: string): boolean {
   return wa.some((w) => wb.includes(w) || jb.includes(w)) || wb.some((w) => ja.includes(w))
 }
 
-export function separateReusedIds(ds: Pick<Dataset, 'agentWeekly' | 'mistakes'>): void {
+export function separateReusedIds(ds: Pick<Dataset, 'agentWeekly' | 'mistakes' | 'agentDaily'>): void {
   const groups = new Map<string, AgentWeekly[]>()
   for (const r of ds.agentWeekly) {
     const k = `${r.team}|${r.agentId}`
@@ -45,6 +45,12 @@ export function separateReusedIds(ds: Pick<Dataset, 'agentWeekly' | 'mistakes'>)
     if (list.length > 1) people.set(k, list)
   }
   if (!people.size) return
+  // Daily rows follow the weeks they belong to.
+  for (const d of ds.agentDaily ?? []) {
+    const list = people.get(`${d.team}|${d.agentId}`)
+    const hit = list?.filter((p) => namesCompatible(p.name, d.agentName))
+    if (hit?.length === 1) d.agentId = hit[0].id
+  }
   for (const m of ds.mistakes) {
     if (!m.agentId || !m.team) continue
     const list = people.get(`${m.team}|${m.agentId}`)

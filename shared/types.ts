@@ -39,17 +39,20 @@ export interface AgentWeekly {
   csatRate: number | null
 }
 
-export const MISTAKE_TYPES = [
-  'No Reply',
-  'No Follow SOP',
-  'Late Reply',
-  'Wrong Information',
-  'Angry With Player',
-  'No solution',
-  'No explanation',
-  'Verbal warning',
-  'Warning letter',
-] as const
+/** One agent on one day (2027 DAILY SKILL REPORT). Same units as AgentWeekly. */
+export interface AgentDaily {
+  date: string // YYYY-MM-DD
+  agentId: string
+  agentName: string
+  team: Team
+  chats: number
+  frtSec: number | null
+  mrtSec: number | null
+  ahtSec: number | null
+  csatRate: number | null
+}
+
+export const MISTAKE_TYPES = ['No Reply', 'No Follow SOP', 'Late Reply', 'Wrong Information', 'Angry With Player', 'No solution', 'No explanation', 'Verbal warning', 'Warning letter'] as const
 export type MistakeType = (typeof MISTAKE_TYPES)[number]
 
 /** One row per QA finding — from "CX INR Mistake report", month tabs. */
@@ -85,6 +88,8 @@ export interface Freshness {
 export interface Dataset {
   daily: DailyVolume[]
   agentWeekly: AgentWeekly[]
+  /** Daily rows per agent (2027 DAILY SKILL REPORT only; 2026 sheets are weekly). The weeks are also in agentWeekly. */
+  agentDaily?: AgentDaily[]
   mistakes: QaMistake[]
   freshness: Freshness
   /** Problems found in the sheets during the last sync, e.g. "Jul: 15 CSAT values entered as a percentage". */

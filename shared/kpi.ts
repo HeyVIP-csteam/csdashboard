@@ -10,7 +10,7 @@
  *    are excluded. (The source sheets average weeks equally and count empty
  *    weeks as 0, which understates FRT/MRT/AHT for part-month agents.)
  */
-import type { AgentWeekly, Brand, DailyVolume, QaMistake } from './types'
+import type { AgentDaily, AgentWeekly, Brand, DailyVolume, QaMistake } from './types'
 import { type DateRange, inRange, monthOf, weekdayIndex } from './dates'
 
 export function sumNullable(values: (number | null | undefined)[]): number | null {
@@ -180,6 +180,37 @@ export function weeksForRange(rows: AgentWeekly[], range: DateRange): AgentWeekl
   const inside = rows.filter((r) => r.weekStart >= range.from && r.weekEnd <= range.to)
   if (inside.length) return inside
   return rows.filter((r) => r.weekStart <= range.to && r.weekEnd >= range.from)
+}
+
+/**
+ * Rows for SLA figures of a date range, using exact days where the sheet has them.
+ * Years kept as daily rows (2027 DAILY SKILL REPORT) count only the days inside the range, each as
+ * its own row weighted by its chats; years kept by week (2026) use weeksForRange as before.
+ */
+export function slaRowsForRange(weekly: AgentWeekly[], daily: AgentDaily[] | undefined, range: DateRange): AgentWeekly[] {
+  const days = daily ?? []
+  const dailyYears = new Set(days.map((d) => d.date.slice(0, 4)))
+  const weeks = weeksForRange(
+    weekly.filter((w) => !dailyYears.has(w.weekStart.slice(0, 4))),
+    range,
+  )
+  const inRange = days
+    .filter((d) => d.date >= range.from && d.date <= range.to)
+    .map((d) => ({
+      month: d.date.slice(0, 7),
+      weekIndex: 0,
+      weekStart: d.date,
+      weekEnd: d.date,
+      agentId: d.agentId,
+      agentName: d.agentName,
+      team: d.team,
+      chats: d.chats,
+      frtSec: d.frtSec,
+      mrtSec: d.mrtSec,
+      ahtSec: d.ahtSec,
+      csatRate: d.csatRate,
+    }))
+  return [...weeks, ...inRange]
 }
 
 export interface AgentSummary {
